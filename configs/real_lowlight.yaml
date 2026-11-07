@@ -1,0 +1,7 @@
+# Alex. Real night plates: UC3M-LP night + own low-light shots (no synthetic degradation).
+extends: lowlight.yaml
+experiment: lowlight_real
+degradation: null
+dataset:
+  manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
+  artifacts: [night, lowlight]

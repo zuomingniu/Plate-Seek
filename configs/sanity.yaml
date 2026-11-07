@@ -1,0 +1,7 @@
+# OCR sanity check on CLEAN crops (Proposal Sec. 5.1). Run before freezing the recognizer:
+#   python scripts/run_experiment.py --config configs/sanity.yaml
+# Other datasets: add --manifest manifests/uc3m_crops.csv (or own_crops.csv)
+extends: common.yaml
+experiment: ocr_sanity
+methods:
+  none: []

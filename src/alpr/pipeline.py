@@ -1,0 +1,234 @@
+"""Experiment runner: degrade -> preprocess (method chain) -> fixed OCR -> metrics.
+
+Config keys used here (see configs/*.yaml):
+
+seed: 253
+dataset: {manifest (path or list), split, sources, artifacts, limit}
+ocr: {backend, model, device}
+text: {keep}
+oracle: [psf | corners]          # side info every chain may see (default: none)
+degradation:                     # optional; omit for real degraded data
+  - {name: motion_blur, params: {length: [5, 11, 17], angle: {uniform: [0, 180]}}}
+methods:                         # name -> chain (list of steps) or {steps, oracle}
+  none: []
+  clahe: [{name: lowlight.clahe, params: {clip_limit: 2.0}}]
+
+List-valued params form a sweep (cartesian product = one "condition" each);
+{uniform: [a, b]} / {choice: [...]} are sampled per image with a fixed seed.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import platform
+import subprocess
+import time
+import zlib
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+from alpr import data as D
+from alpr import metrics as M
+from alpr.degrade import DEGRADATIONS
+from alpr.ocr import Recognizer, build_recognizer
+from alpr.registry import get_method
+
+
+# ------------------------------------------------------------------ conditions
+def _fmt(v: Any) -> str:
+    if isinstance(v, dict) and "uniform" in v:
+        return f"U({v['uniform'][0]},{v['uniform'][1]})"
+    if isinstance(v, dict) and "choice" in v:
+        return "C(" + ",".join(map(str, v["choice"])) + ")"
+    return str(v)
+
+
+def expand_conditions(steps: list[dict] | None) -> list[tuple[str, list[tuple[str, dict]]]]:
+    """Expand list-valued params into a grid. Returns [(label, [(name, params), ...])]."""
+    if not steps:
+        return [("clean", [])]
+    axes: list[tuple[int, str, list]] = []
+    for i, step in enumerate(steps):
+        if step["name"] not in DEGRADATIONS:
+            raise KeyError(f"Unknown degradation '{step['name']}'. Available: {sorted(DEGRADATIONS)}")
+        for k, v in (step.get("params") or {}).items():
+            if isinstance(v, list):
+                axes.append((i, k, v))
+    out = []
+    for combo in itertools.product(*[a[2] for a in axes]) if axes else [()]:
+        concrete = [(s["name"], dict(s.get("params") or {})) for s in steps]
+        for (i, k, _), value in zip(axes, combo):
+            concrete[i][1][k] = value
+        label = " > ".join(f"{n}(" + ",".join(f"{k}={_fmt(v)}" for k, v in p.items()) + ")" for n, p in concrete)
+        out.append((label, concrete))
+    return out
+
+
+def _sample_param(v: Any, rng: np.random.Generator) -> Any:
+    if isinstance(v, dict) and "uniform" in v:
+        return float(rng.uniform(*v["uniform"]))
+    if isinstance(v, dict) and "choice" in v:
+        return v["choice"][int(rng.integers(len(v["choice"])))]
+    return v
+
+
+def apply_degradations(image, steps, rng, side):
+    for name, params in steps:
+        concrete = {k: _sample_param(v, rng) for k, v in params.items()}
+        image = DEGRADATIONS[name](image, rng, side, **concrete)
+    return image
+
+
+# ------------------------------------------------------------------ methods
+def normalize_methods(methods: dict, default_oracle: list[str]) -> dict[str, dict]:
+    out = {}
+    for name, spec in (methods or {"none": []}).items():
+        if isinstance(spec, dict):
+            out[name] = {"steps": spec.get("steps") or [], "oracle": spec.get("oracle", default_oracle)}
+        else:
+            out[name] = {"steps": spec or [], "oracle": default_oracle}
+    return out
+
+
+def apply_chain(image, steps, aux):
+    t0 = time.perf_counter()
+    for step in steps:
+        image = get_method(step["name"])(image, aux, **(step.get("params") or {}))
+    return image, (time.perf_counter() - t0) * 1000.0
+
+
+def corner_error(pred, true) -> float:
+    """Mean corner distance divided by the plate diagonal (Proposal Sec. 5.3)."""
+    if pred is None or true is None:
+        return np.nan
+    pred, true = np.asarray(pred, np.float32), np.asarray(true, np.float32)
+    diag = 0.5 * (np.linalg.norm(true[2] - true[0]) + np.linalg.norm(true[3] - true[1]))
+    return float(np.linalg.norm(pred - true, axis=1).mean() / max(diag, 1e-6))
+
+
+# ------------------------------------------------------------------ main loop
+def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None, progress: bool = True) -> pd.DataFrame:
+    seed = int(cfg.get("seed", 253))
+    keep = (cfg.get("text") or {}).get("keep", r"[A-Z0-9]")
+    conditions = expand_conditions(cfg.get("degradation"))
+    methods = normalize_methods(cfg.get("methods"), list(cfg.get("oracle") or []))
+    for spec in methods.values():  # fail fast on typos
+        for step in spec["steps"]:
+            get_method(step["name"])
+    recognizer = recognizer or build_recognizer(cfg.get("ocr") or {})
+
+    if samples is None:
+        ds = cfg.get("dataset") or {}
+        root = D.data_root(cfg)
+        manifests = ds["manifest"] if isinstance(ds["manifest"], list) else [ds["manifest"]]
+        frames = []
+        for m in manifests:
+            m = Path(m) if Path(m).is_absolute() else root / m
+            if not m.exists():
+                print(f"[warn] manifest not found, skipped: {m}")
+                continue
+            frames.append(D.load_manifest(m, ds.get("split"), ds.get("sources"), artifacts=ds.get("artifacts")))
+        if not frames:
+            raise FileNotFoundError(f"No manifest found among {manifests} under {root}. "
+                                    "Run `python scripts/setup.py check` to see what is prepared.")
+        df = pd.concat(frames, ignore_index=True)
+        if ds.get("limit"):
+            df = df.head(int(ds["limit"]))
+        samples = D.iter_samples(df, root)
+        total = len(df)
+    else:
+        samples = list(samples)
+        total = len(samples)
+
+    iterator = samples
+    if progress:
+        try:
+            from tqdm import tqdm
+
+            iterator = tqdm(samples, total=total, desc=cfg.get("experiment", "run"))
+        except ImportError:
+            pass
+
+    rows = []
+    geometric = any(n == "perspective" for _, steps in conditions for n, _ in steps)
+    for s in iterator:
+        for ci, (label, steps) in enumerate(conditions):
+            rng = np.random.default_rng([seed, zlib.crc32(s.image_id.encode()), ci])
+            side: dict = {"corners": None if s.corners is None else s.corners.copy()}
+            degraded = apply_degradations(s.image, steps, rng, side)
+            outputs, times, extras = [], [], []
+            for mname, spec in methods.items():
+                aux = {k: (v.copy() if isinstance(v, np.ndarray) else v) for k, v in side.items() if k in spec["oracle"]}
+                aux["source"] = s.source  # metadata every method may use (e.g. plate aspect ratio)
+                out, ms = apply_chain(degraded, spec["steps"], aux)
+                outputs.append(out)
+                times.append(ms)
+                extras.append({"corner_err": corner_error(aux.get("pred_corners"), side.get("corners")),
+                               "failed": bool(aux.get("failed", False))})
+            preds = recognizer(outputs)
+            for (mname, _), out, ms, raw, extra in zip(methods.items(), outputs, times, preds, extras):
+                pred, gt = M.visible_pair(raw, s.plate_text, keep)
+                row = {
+                    "experiment": cfg.get("experiment", "run"),
+                    "condition": label,
+                    "method": mname,
+                    "image_id": s.image_id,
+                    "plate_id": s.plate_id,
+                    "source": s.source,
+                    "split": s.split,
+                    "artifact": s.artifact,
+                    "gt": gt,
+                    "pred": pred,
+                    "exact": M.exact_match(pred, gt),
+                    "cer": M.cer(pred, gt),
+                    "runtime_ms": ms,
+                    **extra,
+                    "psnr": np.nan,
+                    "ssim": np.nan,
+                }
+                if steps and not geometric and out.shape == s.image.shape:
+                    row["psnr"] = M.psnr(s.image, out)
+                    row["ssim"] = M.ssim(s.image, out)
+                rows.append(row)
+    return pd.DataFrame(rows)
+
+
+# ------------------------------------------------------------------ saving
+def git_info() -> dict:
+    def _git(*args):
+        try:
+            return subprocess.check_output(["git", *args], cwd=D.repo_root(), stderr=subprocess.DEVNULL, text=True).strip()
+        except Exception:
+            return ""
+
+    return {"commit": _git("rev-parse", "--short", "HEAD") or "nogit", "dirty": bool(_git("status", "--porcelain"))}
+
+
+def save_results(df: pd.DataFrame, cfg: dict, results_dir: str | Path | None = None) -> Path:
+    import cv2
+    import yaml
+
+    git = git_info()
+    root = Path(results_dir or cfg.get("results_dir", "results"))
+    root = root if root.is_absolute() else D.repo_root() / root
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = root / cfg.get("experiment", "run") / f"{stamp}_{git['commit']}{'-dirty' if git['dirty'] else ''}"
+    out.mkdir(parents=True, exist_ok=True)
+    df.to_csv(out / "results.csv", index=False)
+    (out / "config_resolved.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    env = {
+        "git": git,
+        "python": platform.python_version(),
+        "platform": platform.platform(),
+        "processor": platform.processor(),
+        "numpy": np.__version__,
+        "opencv": cv2.__version__,
+        "timestamp": stamp,
+    }
+    (out / "env.json").write_text(json.dumps(env, indent=2), encoding="utf-8")
+    return out

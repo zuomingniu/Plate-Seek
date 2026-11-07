@@ -1,0 +1,22 @@
+# Lexie. Synthetic viewpoint sweep on clean OpenALPR crops (Proposal Sec. 5.3).
+# aspect: auto = plate standard of each sample's source (US 2:1, Spain 4.7:1, Brazil 3.1:1)
+extends: common.yaml
+experiment: geometry_synthetic
+
+degradation:
+  - name: perspective
+    params:
+      yaw: [0, 15, 30, 45, 60]           # degrees
+      pitch: {uniform: [-10, 10]}
+      distance: 3.0                      # x plate size; larger = closer to affine
+
+methods:
+  none: []
+  homography_annotated:                  # upper bound: annotated corners
+    oracle: [corners]
+    steps: [{name: geometry.oracle_homography, params: {aspect: auto}}]
+  affine_annotated:                      # ablation
+    oracle: [corners]
+    steps: [{name: geometry.oracle_affine, params: {aspect: auto}}]
+  # contour: [{name: geometry.contour_corners, params: {aspect: auto}}]   # TODO(Lexie)
+  # cnn:     [{name: geometry.cnn_corners, params: {aspect: auto}}]       # TODO(Lexie)
