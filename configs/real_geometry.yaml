@@ -1,0 +1,7 @@
+# Lexie. Real oblique views: UC3M-LP (all have annotated corners) + own oblique shots.
+extends: geometry.yaml
+experiment: geometry_real
+degradation: null
+dataset:
+  manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
+  artifacts: [day, night, perspective]

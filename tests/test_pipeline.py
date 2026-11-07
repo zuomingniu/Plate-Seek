@@ -1,0 +1,28 @@
+from pathlib import Path
+
+from alpr.config import load_config
+from alpr.ocr import ConstantOCR
+from alpr.pipeline import expand_conditions, run_experiment
+from alpr.summary import summarize
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
+
+
+def test_expand_conditions():
+    conds = expand_conditions([{"name": "motion_blur", "params": {"length": [5, 9], "angle": {"uniform": [0, 180]}}}])
+    assert len(conds) == 2
+    assert "length=5" in conds[0][0] and "U(0,180)" in conds[0][0]
+    assert expand_conditions(None)[0][0] == "clean"
+
+
+def test_all_configs_load_and_run(samples):
+    for name in ["sanity", "motion", "geometry", "lowlight", "combined",
+                 "real_motion", "real_geometry", "real_lowlight"]:
+        cfg = load_config(CONFIGS / f"{name}.yaml")
+        df = run_experiment(cfg, recognizer=ConstantOCR("ABC1234"), samples=samples, progress=False)
+        n_cond = len(expand_conditions(cfg.get("degradation")))
+        assert len(df) == len(samples) * n_cond * len(cfg["methods"])
+        table = summarize(df, n_boot=50)
+        assert set(table["method"]) == set(cfg["methods"])
+        # ConstantOCR is right only for the first sample
+        assert abs(df["exact"].mean() - 1 / 3) < 1e-9

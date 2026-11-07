@@ -1,0 +1,18 @@
+# Alex. Synthetic exposure sweep with Poisson-Gaussian noise (Proposal Sec. 5.4, Eq. 6).
+extends: common.yaml
+experiment: lowlight_synthetic
+
+degradation:
+  - name: low_light
+    params:
+      exposure: [1.0, 0.3, 0.1, 0.03]    # alpha
+      full_well: 1000                    # lambda (photons at full scale)
+      read_noise: 0.002                  # sigma_r
+
+methods:
+  none: []
+  gamma: [{name: lowlight.gamma, params: {gamma: 0.45}}]
+  clahe: [{name: lowlight.clahe, params: {clip_limit: 2.0, tile: 8}}]
+  noise_aware_clahe: [{name: lowlight.noise_aware_clahe, params: {strength: 1.0, c0: 3.0, k: 0.2}}]
+  nac_denoise_after: [{name: lowlight.noise_aware_clahe, params: {order: after}}]   # ablation
+  # zero_dce: [{name: lowlight.zero_dce, params: {scale_factor: 1}}]   # needs torch + scripts/setup.py zerodce

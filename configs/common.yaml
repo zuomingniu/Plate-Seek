@@ -1,0 +1,23 @@
+# Shared settings. Change only through a PR that all three of us approve.
+seed: 253
+
+data:
+  root: data                 # relative to the repo root (or set env ALPR_DATA_ROOT)
+
+dataset:
+  manifest: manifests/openalpr_crops.csv   # a path or a list of paths, relative to data root
+  split: val                 # tune on val; run test ONCE with locked params (--split test)
+  sources: null              # e.g. [openalpr_us]
+  artifacts: null            # e.g. [night]
+  limit: null
+
+ocr:                         # frozen recognizer (fixed after the sanity check)
+  backend: fast_plate_ocr
+  model: cct-s-v2-global-model
+  device: cpu
+
+text:
+  keep: "[A-Z0-9]"           # scored characters; '*' (masked in UC3M-LP) is skipped automatically
+
+oracle: []                   # side info a method may see: psf, corners (upper bounds only)
+results_dir: results

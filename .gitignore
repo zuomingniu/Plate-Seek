@@ -1,0 +1,27 @@
+# data and outputs never go to git (licences, private plate numbers, size)
+data/*
+!data/README.md
+results/*
+!results/README.md
+weights/*
+third_party/
+!weights/README.md
+*.pth
+*.onnx
+*.ckpt
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
