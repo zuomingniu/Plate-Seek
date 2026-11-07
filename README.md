@@ -1,4 +1,4 @@
-# ECE253 · 运动模糊、透视畸变与低光下的车牌识别
+# Plate & Seek · 运动模糊、透视畸变与低光下的车牌识别
 
 UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类退化，一个固定的 OCR：
 
@@ -21,8 +21,8 @@ UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类�
 需要 **Python 3.10–3.12**（`python --version` 检查）。以下命令在 PowerShell 里执行；macOS/Linux 把 `.venv\Scripts\activate` 换成 `source .venv/bin/activate`。
 
 ```powershell
-git clone https://github.com/<owner>/ece253-alpr.git
-cd ece253-alpr
+git clone https://github.com/zuomingniu/Plate-Seek.git
+cd Plate-Seek
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
