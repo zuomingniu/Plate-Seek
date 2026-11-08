@@ -6,9 +6,9 @@ seed: 253
 dataset: {manifest (path or list), split, sources, artifacts, limit}
 ocr: {backend, model, device}
 text: {keep}
-oracle: [psf | corners]          # side info every chain may see (default: none)
+oracle: [corners | ...]          # side info every chain may see (default: none)
 degradation:                     # optional; omit for real degraded data
-  - {name: motion_blur, params: {length: [5, 11, 17], angle: {uniform: [0, 180]}}}
+  - {name: low_light, params: {exposure: [1.0, 0.1], full_well: {uniform: [500, 2000]}}}
 methods:                         # name -> chain (list of steps) or {steps, oracle}
   none: []
   clahe: [{name: lowlight.clahe, params: {clip_limit: 2.0}}]
@@ -167,7 +167,6 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
             pass
 
     rows = []
-    geometric = any(n == "perspective" for _, steps in conditions for n, _ in steps)
     for s in iterator:
         for ci, (label, steps) in enumerate(conditions):
             rng = np.random.default_rng([seed, zlib.crc32(s.image_id.encode()), ci])
@@ -207,7 +206,7 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
                     "psnr": np.nan,
                     "ssim": np.nan,
                 }
-                if steps and not geometric and out.shape == s.image.shape:
+                if steps and not side.get("geometric") and out.shape == s.image.shape:  # pixel-aligned only
                     row["psnr"] = M.psnr(s.image, out)
                     row["ssim"] = M.ssim(s.image, out)
                 rows.append(row)

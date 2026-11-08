@@ -37,3 +37,40 @@ def summarize(df: pd.DataFrame, by=("condition", "method"), n_boot: int = 1000) 
             }
         )
     return pd.DataFrame(rows)
+
+
+def report(df: pd.DataFrame, cfg: dict, out, by_extra=("source", "artifact")) -> None:
+    """Write and print summary.csv, per-group tables, adaptive decisions and paired tests."""
+    from pathlib import Path
+
+    from alpr.stats import compare_to_baseline
+
+    out = Path(out)
+    fmt = lambda x: f"{x:.4f}"  # noqa: E731
+    table = summarize(df)
+    table.to_csv(out / "summary.csv", index=False)
+    show = ["condition", "method", "n", "exact_acc", "acc_ci_lo", "acc_ci_hi", "cer", "runtime_ms", "psnr", "ssim"]
+    print(table[[c for c in show if c in table]].to_string(index=False, float_format=fmt))
+    # per dataset / image type / sampled degradation level (choice params)
+    sampled = [k for step in (cfg.get("degradation") or []) for k, v in (step.get("params") or {}).items()
+               if isinstance(v, dict) and "choice" in v]
+    groups = [c for c in [*by_extra, *sampled] if c in df and df[c].nunique() > 1]
+    for col in groups:
+        t = summarize(df, by=(col, "condition", "method"), n_boot=200)
+        t.to_csv(out / f"summary_by_{col}.csv", index=False)
+        print(f"\nexact_acc by {col}:")
+        print(t.pivot_table(index=["condition", "method"], columns=col, values="exact_acc", sort=False)
+              .to_string(float_format=fmt))
+    # what adaptive methods decided (share of images where each step was used)
+    flags = [c for c in df if c.startswith("aux_") and df[c].notna().any() and df[c].dropna().isin([True, False]).all()]
+    if flags:
+        sub = df.dropna(subset=flags, how="all")
+        sub = sub.assign(**{c: sub[c].astype(float) for c in flags})
+        used = sub.groupby(["method", "condition", *groups], sort=False)[flags].mean()
+        used.columns = [c[4:] for c in used.columns]
+        used.to_csv(out / "decisions.csv")
+        print("\nadaptive decisions (share of images):")
+        print(used.to_string(float_format=lambda x: f"{x:.2f}"))
+    if "none" in set(df["method"]) and df["method"].nunique() > 1:
+        tests = compare_to_baseline(df, "none", by=("condition", *groups))
+        tests.to_csv(out / "tests_vs_none.csv", index=False)

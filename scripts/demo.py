@@ -1,8 +1,8 @@
 """5-minute demo: no dataset needed.
 
-Takes one plate image (a generated one, or your own crop), applies each
-degradation, runs the matching preprocessing methods and the fixed OCR,
-then saves a picture grid and prints what the OCR read.
+Takes one plate image (a generated one, or your own crop), darkens it to
+three exposures, runs the low-light methods and the fixed OCR, then saves a
+picture grid and prints what the OCR read.
 
     python scripts/demo.py                          # generated plate "7ABC123"
     python scripts/demo.py --image my_plate.jpg     # your own plate crop
@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from alpr.data import imread_rgb, imwrite_rgb, repo_root
-from alpr.degrade import low_light, motion_blur, perspective
+from alpr.degrade import low_light
 from alpr.metrics import cer, normalize_plate
 from alpr.registry import get_method
 
@@ -50,32 +50,20 @@ def main() -> None:
     args = ap.parse_args()
 
     clean = imread_rgb(args.image) if args.image else make_plate(args.text)
-    h, w = clean.shape[:2]
-    frame = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], np.float32)
     rng = np.random.default_rng(253)
 
-    rows = []  # (condition, method, image)
-    rows.append(("clean", "none", clean))
-
-    side = {}
-    blurred = motion_blur(clean, rng, side, length=15, angle=0, noise_sigma=0.003)
-    rows += [("blur L=15", "none", blurred),
-             ("blur L=15", "wiener (true PSF)", get_method("motion.wiener")(blurred, {"psf": side["psf"]}, K=0.005))]
-
-    side = {"corners": frame.copy()}
-    warped = perspective(clean, rng, side, yaw=40, pitch=10)
-    rows += [("yaw 40", "none", warped),
-             ("yaw 40", "homography (true corners)",
-              get_method("geometry.oracle_homography")(warped, {"corners": side["corners"]}, out_h=h, aspect=w / h))]
-
-    dark = low_light(clean, rng, {}, exposure=0.05)
-    rows += [("exposure 0.05", "none", dark),
-             ("exposure 0.05", "gamma 0.45", get_method("lowlight.gamma")(dark, {}, gamma=0.45)),
-             ("exposure 0.05", "clahe", get_method("lowlight.clahe")(dark, {}, clip_limit=2.0, tile=8)),
-             ("exposure 0.05", "noise-aware clahe", get_method("lowlight.noise_aware_clahe")(dark, {}))]
+    rows = [("clean", "none", clean)]  # (condition, method, image)
+    for exposure in [0.3, 0.1, 0.03]:
+        dark = low_light(clean, rng, {}, exposure=exposure)
+        cond = f"exposure {exposure}"
+        rows += [(cond, "none", dark),
+                 (cond, "gamma 0.45", get_method("lowlight.gamma")(dark, {}, gamma=0.45)),
+                 (cond, "clahe", get_method("lowlight.clahe")(dark, {}, clip_limit=2.0, tile=8)),
+                 (cond, "noise-aware clahe", get_method("lowlight.noise_aware_clahe")(dark, {})),
+                 (cond, "auto", get_method("lowlight.auto")(dark, {}))]
     if args.zero_dce:
         try:
-            rows.append(("exposure 0.05", "zero-dce++", get_method("lowlight.zero_dce")(dark, {})))
+            rows.append(("exposure 0.03", "zero-dce++", get_method("lowlight.zero_dce")(dark, {})))
         except ImportError:
             print("Zero-DCE++ skipped: PyTorch missing -> pip install -r requirements-ml.txt")
         except FileNotFoundError as err:
@@ -98,9 +86,10 @@ def main() -> None:
         print(f"{cond:<15}{meth:<28}{pred:<12}{score:>6}")
         tiles.append(tile(img, f"{cond} | {meth}" + (f" -> {pred}" if pred else "")))
 
-    while len(tiles) % 3:
+    tiles = tiles[:1] + [np.full_like(tiles[0], 255)] * 4 + tiles[1:]  # clean alone on row 1
+    while len(tiles) % 5:
         tiles.append(np.full_like(tiles[0], 255))
-    grid = np.vstack([np.hstack(tiles[i : i + 3]) for i in range(0, len(tiles), 3)])
+    grid = np.vstack([np.hstack(tiles[i : i + 5]) for i in range(0, len(tiles), 5)])
     out = Path(args.out)
     out = out if out.is_absolute() else repo_root() / out
     imwrite_rgb(out / "demo_grid.png", grid)

@@ -1,8 +1,8 @@
 # data/ (git 忽略)
 
-布局和获取方式见仓库根目录 README 第 2 节。本文件夹里除了这个 README，什么都不提交。
+布局和获取方式见仓库根目录 README 第 2、3 节。本文件夹里除了这个 README，什么都不提交。
 
-- `python scripts/setup.py openalpr`：OpenALPR，全自动
-- `data/uc3m_crops/` + `data/manifests/uc3m_crops.csv`：从 Drive 复制（Lexie 准备）
-- `data/own/`：从 Drive 同步。原图和 `labels.csv` 含真实车牌号，只能放 Drive
+- UC3M-LP：浏览器下载的 zip 放这里，运行 `python scripts/setup.py uc3m`
+- OpenALPR（拓展）：`python scripts/setup.py openalpr`
+- `own/`：自采原图和标注，从共享 Drive 同步。含真实车牌号，只能放 Drive
 - `python scripts/setup.py check`：查看哪些已经准备好

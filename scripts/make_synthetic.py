@@ -1,12 +1,13 @@
 """Export degraded images (+ clean references and side info) to disk.
 
 Use it to (a) look at what a degradation level actually looks like, and
-(b) build (degraded, clean) training pairs for fine-tuning NAFNet.
+(b) build (degraded, clean) training pairs for a learned method.
 
-    python scripts/make_synthetic.py --config configs/motion.yaml --split train --out data/synthetic/motion_train
+    python scripts/make_synthetic.py --config configs/lowlight.yaml --split train --out data/synthetic/lowlight_train
 
-Writes <out>/images/*.png, <out>/clean/*.png, <out>/psf/*.npy and
-<out>/manifest.csv (same columns as other manifests + clean_path, psf_path, condition).
+Writes <out>/images/*.png, <out>/clean/*.png, array side info (e.g. a blur
+kernel) as <out>/side/<key>/*.npy, and <out>/manifest.csv (same columns as
+other manifests + clean_path, condition).
 """
 
 import argparse
@@ -46,11 +47,10 @@ def main() -> None:
             img = apply_degradations(s.image, steps, rng, side)
             new_id = f"{s.image_id}__c{ci}"
             D.imwrite_rgb(out / "images" / f"{new_id}.png", img)
-            psf_path = ""
-            if side.get("psf") is not None:
-                psf_path = f"psf/{new_id}.npy"
-                (out / "psf").mkdir(parents=True, exist_ok=True)
-                np.save(out / psf_path, side["psf"])
+            for key, val in side.items():  # array side info except corners (in the manifest)
+                if key != "corners" and isinstance(val, np.ndarray):
+                    (out / "side" / key).mkdir(parents=True, exist_ok=True)
+                    np.save(out / "side" / key / f"{new_id}.npy", val)
             rows.append(
                 {
                     "image_id": new_id,
@@ -63,7 +63,6 @@ def main() -> None:
                     "severity": label,
                     "corners": D.format_corners(side.get("corners")),
                     "clean_path": f"clean/{s.image_id}.png",
-                    "psf_path": psf_path,
                     "condition": label,
                 }
             )

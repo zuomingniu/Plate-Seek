@@ -1,20 +1,11 @@
-# Kyna. Synthetic motion-blur sweep on clean OpenALPR crops (Proposal Sec. 5.2).
+# Kyna. Synthetic motion-blur experiment (Proposal Sec. 5.2). Template: fill in.
 extends: common.yaml
 experiment: motion_synthetic
 
-degradation:
-  - name: motion_blur
-    params:
-      length: [3, 7, 11, 15, 19, 25]     # pixels
-      angle: {uniform: [0, 175]}         # degrees, sampled per image with a fixed seed
-      noise_sigma: 0.003
+degradation: null            # TODO(Kyna): e.g. [{name: motion_blur, params: {...}}] after adding it to alpr/degrade.py
+                             # list-valued params form a sweep; {uniform: [a, b]} / {choice: [...]} are sampled per image
 
 methods:
-  none: []
-  wiener_true_psf:                       # upper bound: sees the true PSF
-    oracle: [psf]
-    steps: [{name: motion.wiener, params: {K: 0.01}}]
-  wiener_global:                         # one global PSF; grid-search length/angle/K on val
-    - {name: motion.wiener, params: {K: 0.01, length: 11, angle: 0}}
-  # wiener_blind: [{name: motion.wiener_blind, params: {K: 0.01}}]   # TODO(Kyna)
-  # nafnet:       [{name: motion.nafnet}]                            # TODO(Kyna)
+  none: []                   # baseline, keep it: every method is compared with it
+  # my_method: [{name: motion.my_method, params: {...}}]
+  # upper bound with side info:  my_oracle: {oracle: [psf], steps: [{name: motion.my_method}]}

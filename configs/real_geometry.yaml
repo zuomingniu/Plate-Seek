@@ -1,7 +1,9 @@
-# Lexie. Real oblique views: UC3M-LP (all have annotated corners) + own oblique shots.
-extends: geometry.yaml
+# Lexie. Real oblique views: UC3M-LP (all plates have annotated corners) + own oblique shots. Template: fill in.
+extends: common.yaml
 experiment: geometry_real
-degradation: null
 dataset:
   manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
-  artifacts: [day, night, perspective]
+  artifacts: null
+methods:
+  none: []
+  # my_method: [{name: geometry.my_method, params: {...}}]

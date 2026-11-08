@@ -3,164 +3,303 @@
 UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类退化，一个固定的 OCR：
 
 ```
-干净/真实车牌裁剪图 → (合成退化) → 预处理方法链 → 固定 OCR → 整牌准确率 / CER / 配对检验
+车牌裁剪图（干净图 + 合成退化，或真实退化照片）→ 预处理方法 → 固定 OCR → 整牌准确率 / CER / 配对检验
 ```
 
-| 退化 | 负责人 | 传统方法 (+ 我们的改进) | 学习方法 | 代码 |
-|---|---|---|---|---|
-| 运动模糊 | Kyna (Hoi-Lam Hui) | Wiener：真 PSF 上界 / 全局 PSF / **逐图 PSF 估计** | NAFNet (GoPro → 车牌微调) | `src/alpr/methods/motion.py` |
-| 透视畸变 | Lexie (Yuxin Xie) | 标注角点上界 / **轮廓四边形角点** | **CNN 角点回归** | `src/alpr/methods/geometry.py` |
-| 低光噪声 | Alex (Zuoming Niu) | gamma / CLAHE / **噪声感知 CLAHE** (GAT + NLM) | Zero-DCE++ | `src/alpr/methods/lowlight.py` |
+| 退化 | 负责人 | 代码 | 状态 |
+|---|---|---|---|
+| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | 空文件，只有接口说明，由 Kyna 自己写 |
+| 透视畸变 | Lexie (Yuxin Xie) | `src/alpr/methods/geometry.py`，合成退化加在 `src/alpr/degrade.py` | 空文件，只有接口说明，由 Lexie 自己写 |
+| 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | gamma、CLAHE、噪声感知 CLAHE、自动判断（auto）、Zero-DCE++ |
 
-粗体是 proposal 里的改进方法。所有方法都和 `none`（不预处理）在同一批图上配对比较。
+共用部分（流水线、OCR、评分、统计检验、数据准备、自采数据工具）由 Alex 维护，改动走 PR。
+
+**当前第一步是拍自采数据，见第 2 节。**
 
 ---
 
-## 1. 快速开始（Windows，约 10 分钟）
+## 1. 安装（Windows，约 10 分钟）
 
-需要 **Python 3.10–3.12**（`python --version` 检查）。以下命令在 PowerShell 里执行；macOS/Linux 把 `.venv\Scripts\activate` 换成 `source .venv/bin/activate`。
+推荐用 Anaconda。打开 **Anaconda Prompt**：
 
-```powershell
+```
 git clone https://github.com/zuomingniu/Plate-Seek.git
 cd Plate-Seek
-python -m venv .venv
-.venv\Scripts\activate
+conda create -n alpr python=3.11 -y
+conda activate alpr
 pip install -r requirements.txt
-pip install -e .                       # 让 `import alpr` 在任何目录可用
+pip install -e .                       # 让 `import alpr` 在任何目录可用，改代码后不用重装
 
-pytest -q                              # 约 5 秒，全部通过 (Zero-DCE 测试会 skip)
-python scripts/demo.py                 # 无需数据集：生成车牌 → 三种退化 → 方法 → OCR
+pytest -q                              # 全部通过（Zero-DCE 那一项会 skip）
+python scripts/demo.py                 # 不需要数据：生成一张车牌 → 变暗 → 低光方法 → OCR
                                        # 结果图: results/demo/demo_grid.png
-python scripts/setup.py openalpr       # 下载 OpenALPR (约 220 MB，只解压 endtoend/) 并生成裁剪图 + manifest
-python scripts/run_experiment.py --config configs/sanity.yaml   # OCR 在干净图上的准确率
 python scripts/setup.py check          # 看装了什么、准备了哪些数据
 ```
 
-PowerShell 提示"禁止运行脚本"时先执行一次：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`。
-第一次跑 OCR 会自动下载模型（几 MB）。
+以后每次打开终端先运行 `conda activate alpr` 并 `cd` 到仓库目录。
+不用 Anaconda 也可以：`python -m venv .venv`，然后 `.venv\Scripts\activate`，其余相同。
 
-学习方法需要 PyTorch（CPU 版即可推理）：
+Zero-DCE++（需要 PyTorch，CPU 版即可）：
 
-```powershell
+```
 pip install -r requirements-ml.txt
-python scripts/setup.py zerodce        # 官方 Zero-DCE++ 代码 + 权重 → third_party/
+python scripts/setup.py zerodce        # 官方代码 + 权重 → third_party/
 python scripts/demo.py --zero-dce
-python scripts/setup.py nafnet         # 官方 NAFNet 代码 → third_party/ (权重见 weights/README.md)
 ```
 
 ---
 
-## 2. 数据
+## 2. 自采数据（先做这一步）
 
-**数据不进 git**（许可证 + 车牌号是隐私）。全部放在仓库里的 `data/`（已被 `.gitignore` 忽略）：
+### 2.1 为什么要拍、用在哪
+
+公开数据集里没有"同一辆美国车在清晰、模糊、斜视、低光下各拍一次"的照片。我们自己拍的数据有两个用途：
+
+1. **真实测试**：合成退化只是模拟，最终要在真实模糊、真实斜视、真实夜间照片上验证方法。
+2. **少量适配**：按车辆划出的 train 部分，可用于调参或微调学习方法。
+
+每辆车先拍一张**干净参考图**。它给出这辆车的车牌号（标准答案），其余退化照片沿用这个车牌号，所以退化照片本身看不清也没关系。
+
+### 2.2 拍多少（11/2 定的计划）
+
+一共约 300 辆车、1,200 张，按车辆 60/20/20 划分 train/val/test（同一辆车的所有照片在同一个集合里）。
+
+| 谁 | 场次 | 车辆 | 每辆车拍什么 | 合计 |
+|---|---|---|---|---|
+| Kyna | 白天 | 约 100 | 干净参考 1 + 斜视、模糊、模糊+斜视 | 约 375 张：参考 100、斜视 125、模糊 125、模糊+斜视 25 |
+| Lexie | 白天 | 约 100 | 同上 | 约 375 张：参考 100、斜视 125、模糊 125、模糊+斜视 25 |
+| Alex | 夜间 | 约 100 | 干净参考 1 + 低光、低光+模糊、低光+斜视 | 约 450 张：参考 100、低光 250、低光+模糊 50、低光+斜视 50 |
+
+时间：11/4–11/16 拍完，11/12 前每人至少完成一半。
+
+各类型的大致配比：白天每辆车拍 1 张参考、1–2 张斜视、1–2 张模糊，每 4 辆车里有 1 辆再加 1 张模糊+斜视。夜间每辆车拍 1 张参考、2–3 张低光，每 2 辆车里有 1 辆再加 1 张低光+模糊，另 1 辆加 1 张低光+斜视。
+
+### 2.3 拍之前：手机设置（每人做一次）
+
+| 设置 | iPhone | 安卓 | 原因 |
+|---|---|---|---|
+| 照片格式 JPEG | 设置 → 相机 → 格式 → **兼容性最佳** | 默认就是 JPEG | 工具不读 HEIC |
+| 关闭相机定位 | 设置 → 隐私与安全性 → 定位服务 → 相机 → **永不** | 相机设置里关闭"位置标签" | 去标识化；EXIF 之后也会被工具删掉 |
+| 主摄 1×，不用数码变焦 | 不点 2×/5× | 同左 | 变焦会改变噪声和清晰度，不同照片不可比 |
+| 不用人像、滤镜、美颜 | | | 这些会额外处理图像 |
+
+### 2.4 每辆车怎么拍
+
+**通用要求**
+- 只拍停在公共场所（街边、公共停车场）的车，见 2.5。
+- 车牌完整在画面里，没有遮挡；车牌大致在画面中部，宽度约占画面宽度的 1/10 到 1/3（大约 2–5 米）。
+- 每张照片只针对一辆车的车牌。旁边入镜的其他车牌没关系，标注时只标目标车牌。
+- **每辆车第一张必须是干净参考图**，命名工具靠它分辨"下一辆车开始了"。
+
+**各类型**
+
+| 代号 | 类型 | 怎么拍 | 谁 |
+|---|---|---|---|
+| `c` | 干净参考 | 正对车牌、拿稳、对焦清楚，全部字符肉眼能读。夜间可以开闪光灯或夜景模式，只要拍清楚 | 全部 |
+| `p` | 斜视 | 站到车的左前方或右前方，使视线与车牌法线大约成 15°、30°、45°、60°，几个角度轮流拍；也可以举高手机俯拍。拿稳，不要模糊 | Kyna、Lexie |
+| `b` | 运动模糊 | **待 Kyna 确定**（原计划：快门 1/15–1/30 秒，拍的同时手机横向移动）。Kyna 定好后更新这一行 | Kyna、Lexie |
+| `bp` | 模糊+斜视 | 斜视的位置加上模糊的拍法 | Kyna、Lexie |
+| `l` | 低光 | 只用环境光（路灯、停车场灯），**关闪光灯、关夜景模式、尽量关 HDR**，拿稳。尽量在亮度不同的地方都拍一些（有路灯的街边、很暗的角落） | Alex |
+| `lb` | 低光+模糊 | 低光条件下，用模糊的拍法 | Alex |
+| `lp` | 低光+斜视 | 低光条件下，从斜视角度拍 | Alex |
+
+- **iPhone 夜景模式**：iPhone 在暗处会自动打开夜景模式（左上角黄色月亮图标），拍低光图前点一下把它关掉。
+- **iPhone 13 及之后的机型**：系统设置里关不掉 Smart HDR，用默认即可。手机型号会被自动记录，分析时可以区分。
+- **为什么低光图要关掉手机算法**：手机夜景模式会连拍多张再自动降噪提亮。开着拍，交给我们方法的就是手机已经处理过的图，测不出方法本身的效果。
+
+### 2.5 去标识化和安全规则（必须遵守）
+
+- **拍什么**
+  - 只拍公共场所停放的车辆。
+  - 不拍人，不跟拍，避开学校、医院、宗教场所、住宅车道等敏感地点。
+  - 有人反对，当场删除。
+- **元数据**：相机定位保持关闭。命名工具会删掉照片里的 EXIF（时间、地点、设备序列号等），只另存曝光时间、ISO、光圈和手机型号。
+- **存放**
+  - 车牌号只存在 `labels_*.csv` 里。车辆用化名编号（如 `A012`），文件夹名不含日期和地点。
+  - 原图、`labels_*.csv`、裁剪图只放共享 Google Drive（仅三人可见），**永远不进 GitHub**。仓库的 `.gitignore` 已经排除了 `data/`。
+- **原图何时删**：标注完成、裁剪图检查无误后，删除完整原图（本地和 Drive），只保留车牌裁剪图和标注。课程结束后全部删除。
+- **对外展示**：报告和幻灯片里展示的车牌至少遮住 3 位字符。实验用的数据不打码。
+- **开拍前**：确认这份规范已经发给 TA 并得到同意。
+
+### 2.6 拍完当天：命名、删 EXIF、上传
+
+1. **拷照片**：把当天的照片从手机拷到电脑任意文件夹，例如 `data\own\incoming\today\`。
+2. **先同步 Drive**：把 Drive 上的 `own\raw\` 同步到本地 `data\own\raw\`，这样车辆编号能接着往下编。
+3. **运行命名工具**（`A` 换成自己的字母：Alex `A`、Kyna `K`、Lexie `L`）：
+
+   ```
+   python scripts/name_photos.py --who A --folder data\own\incoming\today
+   ```
+
+   照片会按拍摄时间逐张显示，每张按一个键：
+
+   | 键 | 含义 |
+   |---|---|
+   | `c` | 干净参考，同时开始下一辆车 |
+   | `b` / `p` / `l` | 模糊 / 斜视 / 低光 |
+   | `1` / `2` / `3` | 模糊+斜视 / 低光+模糊 / 低光+斜视 |
+   | `x` | 丢弃这张（拍坏了） |
+   | `z` | 撤销上一张 |
+   | `q` | 结束并保存 |
+
+   输出到 `data\own\raw\A_s01\`（第几次拍摄自动编号）：
+   - 照片按规则命名，例如 `A012_c.jpg`、`A012_l1.jpg`、`A012_l2.jpg`、`A012_lb1.jpg`，EXIF 已删除；
+   - `capture_info.csv`：每张的曝光时间、ISO、光圈、手机型号。
+
+   结束时会打印每类张数，并提醒哪辆车缺参考图。
+4. **检查**：打开输出文件夹看一眼，没问题就把整个 `A_s01` 文件夹上传到 Drive 的 `own/raw/`，然后删除 `incoming` 里的原始照片。
+
+**文件名规则**：`<人><车号三位>_<类型><序号>.jpg`。人：`A` Alex、`K` Kyna、`L` Lexie；类型代号见 2.4；干净参考没有序号。工具会自动命名，不需要手改。
+
+### 2.7 标注（每张约 10 秒）
+
+```
+python scripts/annotate.py --folder data\own\raw\A_s01
+```
+
+每张照片三步：
+1. 在大图上点一下车牌中间，会打开放大视图；
+2. 在放大视图里按顺序点车牌 4 个角：**左上、右上、右下、左下**（点错按 `r` 重来）；
+3. 在终端输入车牌号。只有每辆车的参考图 `_c` 需要输入，它总是排在这辆车的第一张；同一辆车的其他照片直接回车沿用。斜视照片会多问一句目测角度，可以直接回车跳过。
+
+| 键 | 含义 |
+|---|---|
+| `s` | 跳过这张 |
+| `q` | 退出，进度已保存，下次运行从断点继续 |
+
+- 结果写进 `data\own\labels_A.csv`，每人一个文件，互不覆盖。标完上传到 Drive 的 `own/`。
+- 车牌号输入大写字母和数字，空格和横线会被自动去掉。如果参考图上有字符确实看不清，这辆车的全部照片按 `s` 跳过。
+- 角点要点在车牌板的外边缘，不是字符的外框。Lexie 的角点误差就是拿这些点当真值。
+
+### 2.8 整理成实验数据
+
+任何人在需要时运行：先从 Drive 同步 `own/raw/` 和全部 `own/labels_*.csv` 到本地 `data/own/`，然后
+
+```
+python scripts/prepare_own.py
+```
+
+它会：
+- 合并三个人的标注，检查同一辆车的车牌号是否一致；
+- 按标注的角点裁出车牌（原分辨率，四周留 25% 边距），保存到 `data/own_crops/`；
+- 按车辆随机分 train/val/test（60/20/20，固定种子），生成 `data/manifests/own_crops.csv`，其中包含 `artifact`（类型）、`corners`、`exposure_s`、`iso`、`camera` 等列；
+- 打印每个集合、每种类型的张数。
+
+生成后打开 `data/own_crops/` 抽查几张，确认裁剪正确，再按 2.5 删除原图。
+
+### 2.9 自采数据用在哪些实验
+
+| 配置 | 用到的自采类型 | 负责人 |
+|---|---|---|
+| `configs/real_lowlight.yaml` | 全部（白天夜间混在一起，方法自己判断要不要处理），加 UC3M-LP 白天和夜间 | Alex |
+| `configs/real_motion.yaml` | `blur`、`blur+perspective`、`lowlight+blur` | Kyna |
+| `configs/real_geometry.yaml` | 全部，加 UC3M-LP | Lexie |
+
+配置里的 `dataset.artifacts` 决定用哪些类型，各人可以自己改。
+
+---
+
+## 3. 公开数据集
+
+**数据不进 git**（许可证和隐私）。全部放在仓库的 `data/` 下：
 
 ```
 data/
-  raw/openalpr-benchmarks/   setup.py openalpr 自动下载
-  doi-10.21950-os5w4z.zip    UC3M-LP 浏览器下载的原始 zip (见下)
-  openalpr_crops/  uc3m_crops/  own_crops/      裁剪后的车牌图
-  manifests/       openalpr_crops.csv  uc3m_crops.csv  own_crops.csv   ← 实验只读这些
-  own/raw/<日期>_<姓名>/     我们自己拍的原图 (只在 Drive)
-  own/labels.csv             annotate.py 生成 (只在 Drive)
+  doi-10.21950-os5w4z.zip    UC3M-LP 浏览器下载的原始 zip
+  raw/                       解出来的数据集原文件
+  uc3m_crops/  openalpr_crops/  own_crops/    车牌裁剪图
+  manifests/   uc3m_crops.csv  openalpr_crops.csv  own_crops.csv   ← 实验只读这些表
+  own/raw/<W>_sNN/           自采原图（来自 Drive）
+  own/labels_<W>.csv         自采标注（来自 Drive）
 ```
 
-| 数据集 | 内容 | 怎么拿 |
-|---|---|---|
-| OpenALPR benchmark | 444 张真实车牌 + 文本：US 222 / EU 108 / BR 114；val 135 / test 309 | `python scripts/setup.py openalpr`（全自动，约 220 MB） |
-| UC3M-LP (ODbL) | 1,975 张西班牙街景照片，保留标准单行牌后 2,498 块：train 1,620 / val 398 / test 480，其中夜间 343 块；每块车牌打码 2 个字符（`*`），评分时自动对齐跳过 | 网站拦脚本，需在浏览器打开 https://doi.org/10.21950/OS5W4Z 填表下载一次（4.5 GB zip），放进 `data/` 任意位置，运行 `python scripts/setup.py uc3m`（直接读 zip，不用解压，约 3 分钟）。组员也可以直接从 Drive 复制 `data/uc3m_crops/` 和 `data/manifests/uc3m_crops.csv`（约 40 MB） |
-| 自采数据 | 加州车牌，真实模糊/斜视/低光 | 原图传 Drive → `python scripts/annotate.py --images data/own/raw/<文件夹> --csv data/own/labels.csv` → `python scripts/prepare_own.py` |
+| 数据集 | 角色 | 内容 | 怎么拿 |
+|---|---|---|---|
+| UC3M-LP (ODbL) | **主数据集** | 西班牙街景照片，保留标准单行牌后 2,498 块：train 1,620 / val 398 / test 480，其中夜间 343 块。原分辨率裁剪，带四个角点。每块车牌有 2 个字符被打码（`*`），评分时自动对齐跳过 | 网站会拦截脚本，需在浏览器打开 https://doi.org/10.21950/OS5W4Z 填表下载一次（4.5 GB zip），放进 `data/`，运行 `python scripts/setup.py uc3m`（直接读 zip，不用手动解压） |
+| OpenALPR benchmark | 拓展 | 444 块美国/欧洲/巴西车牌，分辨率低（车牌宽中位约 110 像素） | `python scripts/setup.py openalpr`（全自动，约 220 MB）。任何实验命令后加 `--manifest manifests/openalpr_crops.csv --set dataset.artifacts=null` 即可在它上面跑 |
 
-数据想放在别的盘：`setx ALPR_DATA_ROOT D:\datasets\alpr`（重开终端生效），所有脚本都会用它。
-
-Manifest 列：`image_id, path, plate_text, plate_id, split, source, artifact, severity, corners`
-（corners = `x1 y1 ... x4 y4`，顺序 左上 右上 右下 左下；`source` ∈ openalpr_us/eu/br, uc3m, own）。
-自采数据按 **plate_id** 划分 train/val/test，同一辆车不会跨集合。
-
-合成实验默认用 OpenALPR 全部 + UC3M-LP 白天车牌作为干净原图（val 共 476 块）；UC3M-LP 夜间车牌只用于真实低光实验。OCR 在干净 val 上的基线：OpenALPR 90.4%，UC3M-LP 白天 81.5% / 夜间 78.9%。
-
-**去标识化规则（必须遵守）**：原图、`labels.csv`、自采裁剪图只放 Drive；报告和幻灯片里的车牌图要打码；GitHub 上只有代码和汇总表格。
+- 合成实验默认用 UC3M-LP 白天车牌作为干净原图（`configs/common.yaml`），夜间车牌留给真实低光实验。
+- 数据想放在别的盘：`setx ALPR_DATA_ROOT D:\datasets\alpr`（重开终端生效）。
+- Manifest 列：`image_id, path, plate_text, plate_id, split, source, artifact, severity, corners`。corners 是 `x1 y1 ... x4 y4`，顺序为左上、右上、右下、左下。
 
 ---
 
-## 3. 跑实验
+## 4. 跑实验
 
 | 配置 | 内容 | 负责人 |
 |---|---|---|
-| `configs/sanity.yaml` | 干净图上的 OCR 准确率（冻结识别器前先跑） | 共同 |
-| `configs/motion.yaml` / `real_motion.yaml` | 模糊长度 3–25 px × 随机角度；真实模糊图 | Kyna |
-| `configs/geometry.yaml` / `real_geometry.yaml` | yaw 0–60°；UC3M-LP + 自采斜视 | Lexie |
-| `configs/lowlight.yaml` / `real_lowlight.yaml` | 曝光 1.0–0.03 + Poisson-Gaussian 噪声；UC3M 夜间 + 自采低光 | Alex |
-| `configs/combined.yaml` | 三种退化叠加，比较 6 种恢复顺序 | 共同 |
+| `configs/sanity.yaml` | 干净图上 OCR 的准确率（基线） | 共同 |
+| `configs/lowlight.yaml` | 合成变暗：曝光 1.0 / 0.3 / 0.1 / 0.03 + Poisson-Gaussian 噪声 | Alex |
+| `configs/lowlight_blind.yaml` | 盲测：每张图随机分到一种曝光，方法不知道是哪种 | Alex |
+| `configs/real_lowlight.yaml` | 真实照片，白天夜间混合 | Alex |
+| `configs/motion.yaml` / `real_motion.yaml` | 模板，只有 `none` | Kyna |
+| `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Lexie |
 
-```powershell
-python scripts/run_experiment.py --config configs/lowlight.yaml --limit 30      # 快速试跑
+```
+python scripts/run_experiment.py --config configs/lowlight.yaml --limit 30      # 随机 30 张快速试跑
 python scripts/run_experiment.py --config configs/lowlight.yaml                 # 完整 val
 python scripts/run_experiment.py --config configs/lowlight.yaml --set methods.clahe.0.params.clip_limit=3
-python scripts/run_experiment.py --config configs/sanity.yaml --manifest manifests/uc3m_crops.csv
-python scripts/summarize.py results/lowlight_synthetic/<run>/results.csv --tests
 python scripts/run_experiment.py --config configs/lowlight.yaml --split test    # 只在参数锁定后跑一次
 ```
 
 每次运行输出到 `results/<experiment>/<时间>_<commit>/`：
 
-- `results.csv`：每张图 × 条件 × 方法一行，含 pred、exact、cer、runtime_ms、psnr/ssim、corner_err、failed
-- `summary.csv`：准确率（按 plate_id 的 cluster bootstrap 95% CI）、CER、运行时间、角点误差、失败率
-- `tests_vs_none.csv`：相对 `none` 的精确 McNemar（准确率）和 Wilcoxon（CER）p 值
-- `config_resolved.yaml`、`env.json`：复现所需的配置和环境
+| 文件 | 内容 |
+|---|---|
+| `results.csv` | 每张图 × 条件 × 方法一行：OCR 读出、对错、CER、耗时、PSNR/SSIM、随机抽到的退化参数，以及自适应方法的决定（`aux_*` 列） |
+| `summary.csv` | 整牌准确率（按车牌的 bootstrap 95% 置信区间）、CER、耗时等 |
+| `summary_by_<列>.csv` | 按数据来源、图片类型、退化档位拆开的准确率 |
+| `decisions.csv` | 自适应方法在多大比例的图上做了去噪、提亮、增强 |
+| `tests_vs_none.csv` | 相对 `none` 的配对检验：McNemar 检验准确率，Wilcoxon 检验 CER |
+| `config_resolved.yaml`、`env.json` | 复现所需的配置和环境 |
 
-配置用 `extends:` 继承 `common.yaml`；子配置里的 `methods` 会**合并**到父配置（想去掉父配置的方法就直接继承 `common.yaml`）。
+配置用 `extends:` 继承 `common.yaml`。子配置里的 `methods` 会**合并**到父配置；想去掉父配置的方法，就直接继承 `common.yaml`。
 
 ---
 
-## 4. 加自己的方法（只改自己的文件）
+## 5. 写自己的方法（只改自己的文件）
 
-方法就是一个注册过的函数：RGB uint8 进，RGB uint8 出。
+方法就是一个注册过的函数，输入 RGB uint8，输出 RGB uint8：
 
 ```python
-# src/alpr/methods/lowlight.py
-@register("lowlight.my_method")
+from alpr.registry import register
+
+@register("lowlight.my_method")          # Kyna 用 motion.xxx，Lexie 用 geometry.xxx
 def my_method(image, aux, strength=1.0, **_):
-    # image: RGB uint8 车牌裁剪图
-    # aux:   aux["source"] 永远有；aux["psf"] / aux["corners"] 只有配置写了 oracle 才有
-    #        可写回: aux["pred_corners"], aux["failed"], 任何调试量
+    # image: 车牌裁剪图 (H, W, 3)
+    # aux:   aux["source"] 总是有；配置写了 oracle: [corners] 才有 aux["corners"]
+    #        写进 aux 的数值（如 aux["gamma_used"]）会出现在 results.csv 的 aux_gamma_used 列
     return out
 ```
 
-然后在配置的 `methods:` 下加一行：`my_method: [{name: lowlight.my_method, params: {strength: 0.8}}]`。
-方法可以串联：`[{name: motion.wiener, ...}, {name: lowlight.clahe}]`。
+然后在配置的 `methods:` 下加一行：`my_method: [{name: lowlight.my_method, params: {strength: 0.8}}]`。几个方法可以串联：`[{name: a, ...}, {name: b, ...}]`。
 
-各自的 TODO（函数里写了 proposal 对应的做法）：
-
-| 谁 | 函数 | 完成后 |
-|---|---|---|
-| Kyna | `motion.estimate_motion_psf` → `motion.wiener_blind`；`motion.nafnet` | 打开 `motion.yaml` 里被注释的两行；删掉 `tests/test_degrade_methods.py::test_registry_and_stubs` 里对应的 stub 检查 |
-| Lexie | `geometry.find_quad_contours` → `geometry.contour_corners`；`geometry.predict_corners_cnn` → `geometry.cnn_corners`（训练脚本另加 `scripts/train_corners.py`） | 同上，`geometry.yaml` |
-| Alex | `lowlight.noise_aware_clahe` 已实现；剩 Zero-DCE++ 零参考微调 | 在 val 上调 `strength, c0, k, dark_thresh` |
-
-生成训练对（NAFNet 微调、角点 CNN）：`python scripts/make_synthetic.py --config configs/motion.yaml --out data/synthetic/motion --split train`。
+- **合成退化**：在 `src/alpr/degrade.py` 里写函数，签名是 `fn(image, rng, side, **params)`，再登记到 `DEGRADATIONS`。文件开头有说明。
+- **透视（Lexie）**：方法写 `aux["pred_corners"]` 和 `aux["failed"]`，流水线会自动算角点误差和失败率。
+- **训练数据**：`python scripts/make_synthetic.py --config <配置> --split train --out data/synthetic/<名字>` 生成"退化图 + 干净图"对。
 
 ---
 
-## 5. 公平比较的规则
+## 6. 公平比较的规则
 
-- OCR 冻结：`fast-plate-ocr` 的 `cct-s-v2-global-model`，CPU。不针对任何方法换模型。
-- 只在 `val` 上调参；`test` 只在配置锁定后跑一次。
-- 方法不能读真值文本。真 PSF / 真角点只能通过配置里的 `oracle:` 给，结果标为上界。
+- OCR 冻结：`fast-plate-ocr` 的 `cct-s-v2-global-model`，CPU 运行，不针对任何方法换模型。
+- 在 train/val 上调参；test 只在配置锁定后跑一次。
+- 方法不能读真值文本。真值角点等信息只能通过配置里的 `oracle:` 给，结果要标为上界。
 - 同一张表里：同一 seed、同一 manifest、同一 OCR。运行时间只在同一台机器上比较。
 - 报告里引用的每个数字都要有对应的已提交配置。
 
-## 6. 协作
+## 7. 协作
 
-- `main` 永远能跑。分支 `feat/<名字>-<主题>`，PR 合并，至少一人看过。提交前跑 `pytest -q`。
-- 任务用 GitHub Issues（也作为个人贡献记录）。
-- 第一次所有人都装好后，固定一次版本：`pip freeze > requirements.lock.txt` 并提交。
+- `main` 保持随时能跑。新工作开分支 `feat/<名字>-<主题>`，开 PR 合并，提交前跑 `pytest -q`。
+- 每人只改自己的方法文件和配置。共用文件（`common.yaml`、流水线、评分）的改动三人都同意再合并。
 
-## 7. 目录
+## 8. 目录
 
 ```
-configs/     common.yaml + 每个退化一个 (+ real_*) + combined.yaml + sanity.yaml
-src/alpr/    config, data, degrade, registry, ocr, metrics, pipeline, summary, stats, methods/
-scripts/     setup (下载/检查), run_experiment, summarize, demo, prepare_openalpr/uc3m/own, annotate, make_synthetic
-tests/       pytest，全部用生成的车牌，不需要数据集
+configs/     common.yaml、sanity.yaml、各人的合成/真实实验配置
+src/alpr/    config, data, degrade, registry, ocr, metrics, pipeline, summary, stats, own, methods/
+scripts/     setup, run_experiment, summarize, demo, make_synthetic,
+             prepare_uc3m, prepare_openalpr, name_photos, annotate, prepare_own
+tests/       pytest，全部用生成的数据，不需要数据集
 data/ results/ weights/ third_party/    git 忽略
 ```

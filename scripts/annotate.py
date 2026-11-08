@@ -1,14 +1,17 @@
-"""Minimal annotation tool for our own photos (runs locally, no account needed).
+"""Label our own photos: 4 plate corners + plate text (runs locally, no account needed).
 
-For each image: click the 4 plate corners in order TL, TR, BR, BL, then type
-the plate text, a pseudonymous plate id and the artifact code in the terminal.
-Re-running skips images that are already in the CSV.
+    python scripts/annotate.py --folder data/own/raw/A_s01
 
-    python scripts/annotate.py --images data/own/raw/2026-11-08_alex --csv data/own/labels.csv
-
-Keys in the image window: r = reset clicks, s = skip image, q = quit.
-Artifact codes: c clean, b blur, p perspective, l lowlight, m mixed.
-The CSV holds real plate text, so it lives on the shared Drive, NOT on GitHub.
+Photos must be named by scripts/name_photos.py (A012_c.jpg, A012_l1.jpg, ...), so
+the vehicle id and the photo type come from the file name. Per photo:
+  1. click the middle of the plate (a zoomed view opens)
+  2. click the 4 corners in order: top-left, top-right, bottom-right, bottom-left
+  3. type the plate text in the terminal, only for the vehicle's clean reference
+     (_c photo, shown first); its other photos reuse it, press Enter
+Keys in the image window: r = redo clicks, s = skip photo, q = quit (progress is saved;
+re-running continues where you stopped).
+Labels go to data/own/labels_<W>.csv (one file per person, so nobody overwrites anyone).
+They contain real plate numbers: shared Drive only, never GitHub.
 """
 
 import argparse
@@ -19,88 +22,113 @@ import cv2
 import numpy as np
 
 from alpr.data import format_corners, imread_rgb
+from alpr.own import parse_name
 
-ARTIFACTS = {"c": "clean", "b": "blur", "p": "perspective", "l": "lowlight", "m": "combined"}
 FIELDS = ["image_id", "path", "plate_text", "plate_id", "split", "source", "artifact", "severity", "corners"]
+CORNER_NAMES = ["top-left", "top-right", "bottom-right", "bottom-left"]
+
+
+def click(window, image, n, hint):
+    """Show `image` and collect n left clicks (image coordinates). None = skip, 'q' = quit."""
+    pts = []
+    cv2.setMouseCallback(window, lambda e, x, y, *_: pts.append((x, y)) if e == cv2.EVENT_LBUTTONDOWN and len(pts) < n else None)
+    while True:
+        canvas = image.copy()
+        for j, p in enumerate(pts):
+            cv2.circle(canvas, p, 4, (0, 0, 255), -1)
+        if n == 4 and len(pts) == 4:
+            cv2.polylines(canvas, [np.array(pts)], True, (0, 255, 0), 2)
+        label = hint if len(pts) >= n else (f"click {CORNER_NAMES[len(pts)]}" if n == 4 else hint)
+        cv2.putText(canvas, label + "   (r redo, s skip, q quit)", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 0), 4)
+        cv2.putText(canvas, label + "   (r redo, s skip, q quit)", (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2)
+        cv2.imshow(window, canvas)
+        key = cv2.waitKey(30) & 0xFF
+        if key == ord("q"):
+            return "q"
+        if key == ord("s"):
+            return None
+        if key == ord("r"):
+            pts.clear()
+        if len(pts) == n:
+            cv2.imshow(window, canvas)
+            cv2.waitKey(250)
+            return [tuple(map(float, p)) for p in pts]
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--images", required=True)
-    ap.add_argument("--csv", required=True)
-    ap.add_argument("--max-width", type=int, default=1400)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--folder", required=True, help="one session folder, e.g. data/own/raw/A_s01")
+    ap.add_argument("--csv", help="default: data/own/labels_<W>.csv next to raw/")
     args = ap.parse_args()
 
-    csv_path = Path(args.csv)
-    done = set()
+    folder = Path(args.folder)
+    files = [f for f in folder.glob("*.jpg") if parse_name(f.stem)]
+    others = [f.name for f in folder.glob("*.jpg") if not parse_name(f.stem)]
+    if others:
+        print(f"Skipping {len(others)} files not named by name_photos.py, e.g. {others[0]}")
+    # vehicle by vehicle, clean reference first
+    files.sort(key=lambda f: (parse_name(f.stem)["vehicle"], parse_name(f.stem)["code"] != "c", f.stem))
+    if not files:
+        raise SystemExit("no named photos in this folder")
+    who = parse_name(files[0].stem)["vehicle"][0]
+    csv_path = Path(args.csv) if args.csv else folder.parent.parent / f"labels_{who}.csv"
+
+    done, text_of = set(), {}
     if csv_path.exists():
         with open(csv_path, newline="", encoding="utf-8") as fh:
-            done = {r["path"] for r in csv.DictReader(fh)}
-    files = sorted(p for p in Path(args.images).rglob("*") if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".heic"})
+            for r in csv.DictReader(fh):
+                done.add(r["path"])
+                text_of.setdefault(r["plate_id"], r["plate_text"])
+    todo = [f for f in files if f.as_posix() not in done]
+    print(f"{len(files) - len(todo)} already labelled, {len(todo)} to go -> {csv_path}")
+
     new_file = not csv_path.exists()
-    csv_path.parent.mkdir(parents=True, exist_ok=True)
-    last_id = ""
     with open(csv_path, "a", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=FIELDS)
         if new_file:
             writer.writeheader()
-        for f in files:
-            rel = f.as_posix()
-            if rel in done:
-                continue
+        cv2.namedWindow("annotate", cv2.WINDOW_NORMAL)
+        for n, f in enumerate(todo, 1):
+            info = parse_name(f.stem)
             img = cv2.cvtColor(imread_rgb(f), cv2.COLOR_RGB2BGR)
-            scale = min(1.0, args.max_width / img.shape[1])
-            view = cv2.resize(img, None, fx=scale, fy=scale)
-            clicks: list[tuple[float, float]] = []
-
-            def on_mouse(event, x, y, *_):
-                if event == cv2.EVENT_LBUTTONDOWN and len(clicks) < 4:
-                    clicks.append((x / scale, y / scale))
-
-            cv2.namedWindow("annotate", cv2.WINDOW_NORMAL)
-            cv2.setMouseCallback("annotate", on_mouse)
-            action = None
-            while action is None:
-                canvas = view.copy()
-                pts = [(int(x * scale), int(y * scale)) for x, y in clicks]
-                for i, p in enumerate(pts):
-                    cv2.circle(canvas, p, 4, (0, 0, 255), -1)
-                    cv2.putText(canvas, "TL TR BR BL".split()[i], p, cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
-                if len(pts) == 4:
-                    cv2.polylines(canvas, [np.array(pts)], True, (0, 255, 0), 2)
-                cv2.imshow("annotate", canvas)
-                key = cv2.waitKey(30) & 0xFF
-                if key == ord("q"):
-                    cv2.destroyAllWindows()
-                    return
-                if key == ord("s"):
-                    action = "skip"
-                elif key == ord("r"):
-                    clicks.clear()
-                elif len(clicks) == 4:
-                    cv2.imshow("annotate", canvas)
-                    cv2.waitKey(200)
-                    action = "save"
-            if action == "skip":
+            H, W = img.shape[:2]
+            s = 1400 / max(H, W)
+            res = click("annotate", cv2.resize(img, None, fx=s, fy=s), 1,
+                        f"{n}/{len(todo)} {f.stem} [{info['artifact']}]: click the plate")
+            if res == "q":
+                break
+            if res is None:
                 continue
-            text = input(f"{f.name} plate text: ").strip().upper()
-            pid = input(f"  plate id [{last_id}]: ").strip() or last_id
-            art = ARTIFACTS.get(input("  artifact c/b/p/l/m: ").strip().lower(), "clean")
-            sev = input("  severity note (optional): ").strip()
-            last_id = pid
-            writer.writerow(
-                {
-                    "image_id": f"own_{f.stem}",
-                    "path": rel,
-                    "plate_text": text,
-                    "plate_id": pid,
-                    "split": "",  # assigned later BY PLATE ID (60/20/20), never per image
-                    "source": "own",
-                    "artifact": art,
-                    "severity": sev,
-                    "corners": format_corners(np.array(clicks, np.float32)),
-                }
-            )
+            cx, cy = res[0][0] / s, res[0][1] / s
+            half = max(W, H) / 10  # zoom window: 1/5 of the photo around the click
+            x0, y0 = int(max(0, cx - half)), int(max(0, cy - half * 0.6))
+            x1, y1 = int(min(W, cx + half)), int(min(H, cy + half * 0.6))
+            z = 1200 / (x1 - x0)
+            res = click("annotate", cv2.resize(img[y0:y1, x0:x1], None, fx=z, fy=z), 4, "corners done")
+            if res == "q":
+                break
+            if res is None:
+                continue
+            corners = np.array([(x / z + x0, y / z + y0) for x, y in res], np.float32)
+            vid = info["vehicle"]
+            default = text_of.get(vid, "")
+            text = input(f"{f.name} plate text [{default}]: ").strip().upper().replace(" ", "").replace("-", "") or default
+            if not text:
+                print("  no plate text: skipped (label the _c photo of this vehicle first)")
+                continue
+            text_of[vid] = text
+            sev = input("  angle by eye, e.g. 30 (Enter = skip): ").strip() if "perspective" in info["artifact"] else ""
+            writer.writerow({
+                "image_id": f"own_{f.stem}",
+                "path": f.as_posix(),
+                "plate_text": text,
+                "plate_id": vid,  # pseudonym, so the split never separates photos of one car
+                "split": "",      # assigned by prepare_own.py, per vehicle
+                "source": "own",
+                "artifact": info["artifact"],
+                "severity": sev,
+                "corners": format_corners(corners),
+            })
             fh.flush()
     cv2.destroyAllWindows()
 
