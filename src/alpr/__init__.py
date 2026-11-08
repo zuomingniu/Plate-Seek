@@ -4,7 +4,7 @@ Modules
 -------
 config    load YAML experiment configs (supports `extends:`)
 data      manifest CSV <-> Sample objects, image I/O
-degrade   controlled synthetic degradations (motion blur, perspective, low light)
+degrade   controlled synthetic degradations (low light; blur and perspective: TODO owners)
 registry  method registry; every preprocessing method is registered by name
 methods/  the preprocessing methods, one file per artifact owner
 ocr       fixed recognizer wrappers (never changed between methods)

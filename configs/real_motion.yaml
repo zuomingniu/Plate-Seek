@@ -1,13 +1,9 @@
-# Kyna. Real blurred shots from our own captures (no true PSF -> no oracle methods).
-# Extends common.yaml, not motion.yaml: `methods` from a parent are MERGED, and the
-# true-PSF upper bound cannot run on real images.
+# Kyna. Real blurred photos from our own captures (no synthetic degradation). Template: fill in.
 extends: common.yaml
 experiment: motion_real
 dataset:
   manifest: manifests/own_crops.csv
-  artifacts: [blur]
+  artifacts: [blur, blur+perspective, lowlight+blur]
 methods:
   none: []
-  wiener_global: [{name: motion.wiener, params: {K: 0.01, length: 11, angle: 0}}]
-  # wiener_blind: [{name: motion.wiener_blind, params: {K: 0.01}}]   # TODO(Kyna)
-  # nafnet:       [{name: motion.nafnet}]                            # TODO(Kyna)
+  # my_method: [{name: motion.my_method, params: {...}}]

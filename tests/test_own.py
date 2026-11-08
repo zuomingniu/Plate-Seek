@@ -1,0 +1,45 @@
+import io
+
+import numpy as np
+from PIL import Image
+
+from alpr.own import capture_info, parse_name, strip_exif
+
+
+def _jpeg(orientation=1, w=64, h=32):
+    img = Image.fromarray(np.tile(np.arange(w, dtype=np.uint8), (h, 1))[..., None].repeat(3, -1))
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    exif[0x010F] = "PhoneMaker"
+    sub = exif.get_ifd(0x8769)
+    sub[0x829A] = 1 / 30
+    sub[0x8827] = 800
+    sub[0x9003] = "2026:11:08 21:00:00"
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=95, exif=exif)
+    return buf.getvalue()
+
+
+def test_parse_name():
+    assert parse_name("A012_c") == {"vehicle": "A012", "code": "c", "artifact": "clean"}
+    assert parse_name("K030_bp1")["artifact"] == "blur+perspective"
+    assert parse_name("L101_lb12")["artifact"] == "lowlight+blur"
+    for bad in ["IMG_1234", "A12_c", "X012_c", "A012_q1", "A012_c_1"]:
+        assert parse_name(bad) is None
+
+
+def test_exif_removed_and_info_kept():
+    data = _jpeg()
+    info = capture_info(data)
+    assert abs(info["exposure_s"] - 1 / 30) < 1e-6 and info["iso"] == 800
+    clean = strip_exif(data)
+    img = Image.open(io.BytesIO(clean))
+    assert len(img.getexif()) == 0
+    a = np.asarray(Image.open(io.BytesIO(data)))
+    assert np.array_equal(np.asarray(img), a)  # lossless when no rotation is needed
+
+
+def test_exif_rotation_applied():
+    rotated = strip_exif(_jpeg(orientation=6))  # camera held sideways
+    img = Image.open(io.BytesIO(rotated))
+    assert len(img.getexif()) == 0 and img.size == (32, 64)

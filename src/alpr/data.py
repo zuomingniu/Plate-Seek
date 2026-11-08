@@ -12,7 +12,7 @@ plate_text  ground-truth plate string ('*' = masked character in UC3M-LP; privat
 plate_id    identity used for leakage-free splits / bootstrap (default = plate_text)
 split       train | val | test   (own photos: train = adaptation split)
 source      openalpr_us | openalpr_eu | openalpr_br | uc3m | own
-artifact    clean | blur | perspective | lowlight | combined | day | night
+artifact    clean | day | night (public) ; own: clean | blur | perspective | lowlight | blur+perspective | lowlight+blur | lowlight+perspective
 severity    free text, e.g. "yaw30" or "night"
 corners     8 numbers "x1 y1 x2 y2 x3 y3 x4 y4", order TL TR BR BL, image coords
 """

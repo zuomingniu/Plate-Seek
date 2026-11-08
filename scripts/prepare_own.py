@@ -1,12 +1,12 @@
 """Our own photos -> plate crops + manifest (after labelling with annotate.py).
 
-    python scripts/prepare_own.py --labels data/own/labels.csv
+    python scripts/prepare_own.py
 
-Reads the labels written by annotate.py (full photos + 4 corners + text),
-crops each plate with a margin, keeps the corners relative to the crop, and
-assigns train/val/test BY PLATE ID (default 60/20/20, fixed seed), so all
-photos of one plate land in the same split. Writes
-data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
+Reads every data/own/labels_*.csv (full photos + 4 corners + text), crops each
+plate with a margin at native resolution, keeps the corners relative to the crop,
+adds exposure time / ISO from capture_info.csv, and assigns train/val/test PER
+VEHICLE (default 60/20/20, fixed seed), so all photos of one car land in the same
+split. Writes data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
 """
 
 import argparse
@@ -21,15 +21,25 @@ from alpr import data as D
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--labels", default="data/own/labels.csv")
+    ap.add_argument("--labels", nargs="*", help="default: all data/own/labels_*.csv")
     ap.add_argument("--margin", type=float, default=0.25, help="crop margin as a fraction of plate size")
     ap.add_argument("--split", nargs=3, type=float, default=[0.6, 0.2, 0.2], metavar=("TRAIN", "VAL", "TEST"))
     ap.add_argument("--seed", type=int, default=253)
     args = ap.parse_args()
 
     root = D.repo_root()
-    labels = pd.read_csv(root / args.labels if not Path(args.labels).is_absolute() else args.labels,
-                         dtype=str, keep_default_na=False)
+    paths = [Path(p) for p in args.labels] if args.labels else sorted((D.data_root() / "own").glob("labels*.csv"))
+    if not paths:
+        raise SystemExit("no labels found: run scripts/annotate.py first (or copy labels_*.csv from the Drive)")
+    labels = pd.concat([pd.read_csv(p, dtype=str, keep_default_na=False) for p in paths], ignore_index=True)
+    labels = labels.drop_duplicates("image_id", keep="last")
+    clash = labels.groupby("plate_id")["plate_text"].nunique()
+    if (clash > 1).any():
+        raise SystemExit(f"different plate text for the same vehicle: {list(clash[clash > 1].index)}")
+    info = {}
+    for ci in (D.data_root() / "own" / "raw").rglob("capture_info.csv"):
+        for r in pd.read_csv(ci).to_dict("records"):
+            info[Path(r.pop("file")).stem] = r
     ids = sorted(set(labels["plate_id"].replace("", np.nan).fillna(labels["plate_text"])))
     random.Random(args.seed).shuffle(ids)
     n_train = round(len(ids) * args.split[0])
@@ -64,12 +74,14 @@ def main() -> None:
                 "artifact": r.artifact,
                 "severity": r.severity,
                 "corners": D.format_corners(corners - np.array([cx0, cy0], np.float32)),
+                **info.get(src.stem, {}),  # exposure_s, iso, f_number, camera
             }
         )
     (data_root / "manifests").mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)
     df.to_csv(data_root / "manifests" / "own_crops.csv", index=False)
-    print(f"{len(df)} crops, plates per split: {df.groupby('split')['plate_id'].nunique().to_dict()}")
+    print(f"{len(df)} crops, vehicles per split: {df.groupby('split')['plate_id'].nunique().to_dict()}")
+    print(df.groupby(["split", "artifact"]).size().unstack(fill_value=0).to_string())
 
 
 if __name__ == "__main__":

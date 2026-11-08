@@ -9,16 +9,16 @@ CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 
 
 def test_expand_conditions():
-    conds = expand_conditions([{"name": "motion_blur", "params": {"length": [5, 9], "angle": {"uniform": [0, 180]}}}])
+    conds = expand_conditions([{"name": "low_light", "params": {"exposure": [0.5, 0.1], "full_well": {"uniform": [500, 2000]}}}])
     assert len(conds) == 2
-    assert conds[0][0] == "length=5" and conds[1][0] == "length=9"
-    full = expand_conditions([{"name": "motion_blur", "params": {"length": 5, "angle": {"uniform": [0, 180]}}}])
-    assert "U(0,180)" in full[0][0]
+    assert conds[0][0] == "exposure=0.5" and conds[1][0] == "exposure=0.1"
+    full = expand_conditions([{"name": "low_light", "params": {"exposure": 0.1, "full_well": {"uniform": [500, 2000]}}}])
+    assert "U(500,2000)" in full[0][0]
     assert expand_conditions(None)[0][0] == "clean"
 
 
 def test_all_configs_load_and_run(samples):
-    for name in ["sanity", "motion", "geometry", "lowlight", "lowlight_blind", "combined",
+    for name in ["sanity", "motion", "geometry", "lowlight", "lowlight_blind",
                  "real_motion", "real_geometry", "real_lowlight"]:
         cfg = load_config(CONFIGS / f"{name}.yaml")
         df = run_experiment(cfg, recognizer=ConstantOCR("ABC1234"), samples=samples, progress=False)

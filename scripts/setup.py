@@ -3,7 +3,6 @@
     python scripts/setup.py check       # what is installed / downloaded / prepared
     python scripts/setup.py openalpr    # OpenALPR benchmark -> data/raw, then crops + manifest
     python scripts/setup.py zerodce     # official Zero-DCE++ code + weights -> third_party/
-    python scripts/setup.py nafnet      # official NAFNet code -> third_party/ (weights: see README)
     python scripts/setup.py uc3m        # UC3M-LP: browser download into data/ (bot protection), then crops
 
 Everything lands inside the repo (data/, third_party/), both ignored by git.
@@ -27,7 +26,6 @@ SCRIPTS = ROOT / "scripts"
 REPOS = {  # name -> (github owner/repo, branch, destination, sub-paths to keep)
     "openalpr": ("openalpr/benchmarks", "master", RAW / "openalpr-benchmarks", ("endtoend/",)),
     "zerodce": ("Li-Chongyi/Zero-DCE_extension", "main", ROOT / "third_party" / "Zero-DCE_extension", ("Zero-DCE++/",)),
-    "nafnet": ("megvii-research/NAFNet", "main", ROOT / "third_party" / "NAFNet", ()),
 }
 
 
@@ -80,12 +78,6 @@ def cmd_zerodce() -> None:
     print("weights:", "OK" if w.exists() else f"missing ({w})")
 
 
-def cmd_nafnet() -> None:
-    fetch_github(*REPOS["nafnet"])
-    print("NAFNet code ready. Download the GoPro weights (NAFNet-GoPro-width32.pth) from the links in "
-          "third_party/NAFNet/README.md into weights/.")
-
-
 def cmd_uc3m() -> None:
     """UC3M-LP: the site blocks scripts, so download it once in a browser:
     https://doi.org/10.21950/OS5W4Z (~4.5 GB zip) -> put the zip anywhere under data/.
@@ -118,7 +110,7 @@ def cmd_check() -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", nargs="+", choices=["check", "openalpr", "zerodce", "nafnet", "uc3m"])
+    ap.add_argument("what", nargs="+", choices=["check", "openalpr", "zerodce", "uc3m"])
     for w in ap.parse_args().what:
         globals()[f"cmd_{w}"]()
 
