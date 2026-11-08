@@ -68,3 +68,26 @@ def test_stats():
             for m, arr in [("none", base), ("x", meth)] for i, ok in enumerate(arr)]
     t = compare_to_baseline(pd.DataFrame(rows))
     assert len(t) == 1 and abs(t["delta_acc"].iloc[0] - 0.6) < 1e-9
+
+
+def test_auto_decides_per_image(plate):
+    f = get_method("lowlight.auto")
+    aux = {}
+    bright = (plate.astype(np.float32) * 0.9 + 20).astype(np.uint8)  # clean, well exposed
+    assert np.array_equal(f(bright, aux), bright) and aux["unchanged"]
+    aux = {}
+    dark = low_light(plate, np.random.default_rng(0), {}, exposure=0.03)
+    out = f(dark, aux)
+    assert not aux["unchanged"] and aux["gamma_used"] < 1 and out.mean() > dark.mean()
+
+
+def test_sampled_params_recorded(samples):
+    from alpr.ocr import ConstantOCR
+    from alpr.pipeline import run_experiment
+
+    cfg = {"degradation": [{"name": "low_light", "params": {"exposure": {"choice": [1.0, 0.1]}}}],
+           "methods": {"none": [], "auto": [{"name": "lowlight.auto"}]}}
+    df = run_experiment(cfg, recognizer=ConstantOCR("ABC1234"), samples=samples, progress=False)
+    assert set(df["exposure"]) <= {1.0, 0.1}
+    assert df.loc[df.method == "auto", "aux_unchanged"].notna().all()
+    assert df.loc[df.method == "none", "aux_unchanged"].isna().all()

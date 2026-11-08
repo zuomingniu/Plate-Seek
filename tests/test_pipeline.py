@@ -18,7 +18,7 @@ def test_expand_conditions():
 
 
 def test_all_configs_load_and_run(samples):
-    for name in ["sanity", "motion", "geometry", "lowlight", "combined",
+    for name in ["sanity", "motion", "geometry", "lowlight", "lowlight_blind", "combined",
                  "real_motion", "real_geometry", "real_lowlight"]:
         cfg = load_config(CONFIGS / f"{name}.yaml")
         df = run_experiment(cfg, recognizer=ConstantOCR("ABC1234"), samples=samples, progress=False)

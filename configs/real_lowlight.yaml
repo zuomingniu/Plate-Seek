@@ -1,7 +1,8 @@
-# Alex. Real night plates: UC3M-LP night + own low-light shots (no synthetic degradation).
+# Alex. Real photos, day AND night mixed (UC3M-LP + own captures), no synthetic degradation.
+# The methods are not told which images are dark; the run reports accuracy per artifact.
 extends: lowlight.yaml
 experiment: lowlight_real
 degradation: null
 dataset:
   manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
-  artifacts: [night, lowlight]
+  artifacts: null

@@ -4,12 +4,14 @@ seed: 253
 data:
   root: data                 # relative to the repo root (or set env ALPR_DATA_ROOT)
 
-dataset:                     # clean source plates for the synthetic sweeps:
-  manifest: [manifests/openalpr_crops.csv, manifests/uc3m_crops.csv]   # relative to data root
-  artifacts: [clean, day]    # OpenALPR (all clean) + UC3M-LP daytime; UC3M night -> real_lowlight.yaml
-  split: val                 # tune on val (135 + 341 plates); test ONCE with locked params (--split test)
-  sources: null              # e.g. [openalpr_us] or [uc3m]
+dataset:                     # main dataset: UC3M-LP (2,498 plates, native resolution)
+  manifest: manifests/uc3m_crops.csv   # relative to data root
+  artifacts: [day]           # synthetic sweeps start from daytime plates; night -> real_lowlight.yaml
+  split: val                 # tune on train/val; test ONCE with locked params (--split test)
+  sources: null
   limit: null                # e.g. 50 for a quick run (random fixed subset)
+  # Extension (OpenALPR, low-res US/EU/BR plates): add to any command
+  #   --manifest manifests/openalpr_crops.csv --set dataset.artifacts=null
 
 ocr:                         # frozen recognizer (fixed after the sanity check)
   backend: fast_plate_ocr
