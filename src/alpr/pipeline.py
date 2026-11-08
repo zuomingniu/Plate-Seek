@@ -123,6 +123,29 @@ def corner_error(pred, true) -> float:
     return float(np.linalg.norm(pred - true, axis=1).mean() / max(diag, 1e-6))
 
 
+# ------------------------------------------------------------------ data
+def load_dataset(cfg: dict) -> pd.DataFrame:
+    """The manifest rows an experiment uses (dataset.manifest/split/sources/artifacts/limit)."""
+    ds = cfg.get("dataset") or {}
+    root = D.data_root(cfg)
+    seed = int(cfg.get("seed", 253))
+    manifests = ds["manifest"] if isinstance(ds["manifest"], list) else [ds["manifest"]]
+    frames = []
+    for m in manifests:
+        m = Path(m) if Path(m).is_absolute() else root / m
+        if not m.exists():
+            print(f"[warn] manifest not found, skipped: {m}")
+            continue
+        frames.append(D.load_manifest(m, ds.get("split"), ds.get("sources"), artifacts=ds.get("artifacts")))
+    if not frames:
+        raise FileNotFoundError(f"No manifest found among {manifests} under {root}. "
+                                "Run `python scripts/setup.py check` to see what is prepared.")
+    df = pd.concat(frames, ignore_index=True)
+    if ds.get("limit"):  # random but fixed subset, so a quick run still mixes the datasets
+        df = df.sample(min(int(ds["limit"]), len(df)), random_state=seed).sort_index()
+    return df
+
+
 # ------------------------------------------------------------------ main loop
 def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None, progress: bool = True) -> pd.DataFrame:
     seed = int(cfg.get("seed", 253))
@@ -135,23 +158,8 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
     recognizer = recognizer or build_recognizer(cfg.get("ocr") or {})
 
     if samples is None:
-        ds = cfg.get("dataset") or {}
-        root = D.data_root(cfg)
-        manifests = ds["manifest"] if isinstance(ds["manifest"], list) else [ds["manifest"]]
-        frames = []
-        for m in manifests:
-            m = Path(m) if Path(m).is_absolute() else root / m
-            if not m.exists():
-                print(f"[warn] manifest not found, skipped: {m}")
-                continue
-            frames.append(D.load_manifest(m, ds.get("split"), ds.get("sources"), artifacts=ds.get("artifacts")))
-        if not frames:
-            raise FileNotFoundError(f"No manifest found among {manifests} under {root}. "
-                                    "Run `python scripts/setup.py check` to see what is prepared.")
-        df = pd.concat(frames, ignore_index=True)
-        if ds.get("limit"):  # random but fixed subset, so a quick run still mixes the datasets
-            df = df.sample(min(int(ds["limit"]), len(df)), random_state=seed).sort_index()
-        samples = D.iter_samples(df, root)
+        df = load_dataset(cfg)
+        samples = D.iter_samples(df, D.data_root(cfg))
         total = len(df)
     else:
         samples = list(samples)
