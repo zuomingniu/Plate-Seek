@@ -1,0 +1,11 @@
+# Alex. Blind setting: every image gets a random exposure (the method is not told which).
+# 1/4 of the images stay bright, so a method that always enhances is penalised there.
+# results.csv records each image's exposure; the run prints accuracy per exposure.
+extends: lowlight.yaml
+experiment: lowlight_blind
+degradation:
+  - name: low_light
+    params:
+      exposure: {choice: [1.0, 0.3, 0.1, 0.03]}
+      full_well: 1000
+      read_noise: 0.002

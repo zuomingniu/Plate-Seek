@@ -7,7 +7,7 @@
     python scripts/run_experiment.py --config configs/lowlight.yaml --set methods.clahe.0.params.clip_limit=3
 
 Results go to results/<experiment>/<timestamp>_<git-commit>/ (results.csv,
-summary.csv, summary_by_source.csv, tests_vs_none.csv, config_resolved.yaml, env.json). Commit only summary tables you
+summary.csv, summary_by_*.csv, decisions.csv, tests_vs_none.csv, config_resolved.yaml, env.json). Commit only summary tables you
 cite in the report, never raw images.
 """
 
@@ -58,12 +58,26 @@ def main() -> None:
     show = ["condition", "method", "n", "exact_acc", "acc_ci_lo", "acc_ci_hi", "cer", "runtime_ms", "psnr", "ssim"]
     fmt = lambda x: f"{x:.4f}"  # noqa: E731
     print(table[[c for c in show if c in table]].to_string(index=False, float_format=fmt))
-    if df["source"].nunique() > 1:  # same table per dataset
-        by_src = summarize(df, by=("source", "condition", "method"), n_boot=200)
-        by_src.to_csv(out / "summary_by_source.csv", index=False)
-        print("\nper dataset (exact_acc):")
-        print(by_src.pivot_table(index=["condition", "method"], columns="source", values="exact_acc", sort=False)
-              .to_string(float_format=fmt))
+    # breakdowns: per dataset / per image type / per sampled degradation level (choice params)
+    sampled = [k for step in (cfg.get("degradation") or []) for k, v in (step.get("params") or {}).items()
+               if isinstance(v, dict) and "choice" in v]
+    for col in ["source", "artifact", *sampled]:
+        if col in df and df[col].nunique() > 1:
+            t = summarize(df, by=(col, "condition", "method"), n_boot=200)
+            t.to_csv(out / f"summary_by_{col}.csv", index=False)
+            print(f"\nexact_acc by {col}:")
+            print(t.pivot_table(index=["condition", "method"], columns=col, values="exact_acc", sort=False)
+                  .to_string(float_format=fmt))
+    # what adaptive methods decided (share of images where each step was used)
+    flags = [c for c in df if c.startswith("aux_") and df[c].dropna().isin([True, False]).all() and df[c].notna().any()]
+    if flags:
+        by = [c for c in ["condition", *sampled, "artifact"] if c in df and (c == "condition" or df[c].nunique() > 1)]
+        sub = df.dropna(subset=flags, how="all")
+        used = sub.assign(**{c: sub[c].astype(float) for c in flags}).groupby(["method", *by], sort=False)[flags].mean()
+        used.columns = [c[4:] for c in used.columns]
+        used.to_csv(out / "decisions.csv")
+        print("\nadaptive decisions (share of images):")
+        print(used.to_string(float_format=lambda x: f"{x:.2f}"))
     if "none" in set(df["method"]) and df["method"].nunique() > 1:
         compare_to_baseline(df, "none").to_csv(out / "tests_vs_none.csv", index=False)
     print(f"\nSaved to {out}")

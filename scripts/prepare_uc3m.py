@@ -86,9 +86,9 @@ def main() -> None:
     ap.add_argument("--val-frac", type=float, default=0.2)
     ap.add_argument("--types", default="A", help="plate types to keep (A = standard one-row white plate)")
     ap.add_argument("--seed", type=int, default=253)
-    ap.add_argument("--max-plate-width", type=int, default=256,
-                    help="downscale so the plate is at most this wide (photos are 5184 px; the OCR input is "
-                         "128 px wide anyway, and pixel-based blur lengths then match OpenALPR crops)")
+    ap.add_argument("--max-plate-width", type=int, default=0,
+                    help="0 = keep the native resolution (default). Downscaling averages away sensor noise "
+                         "and blur, so restoration must see the native crop; the OCR resizes to 128x64 itself.")
     ap.add_argument("--out", default=None, help="default: <data root>/uc3m_crops")
     args = ap.parse_args()
 
@@ -106,7 +106,7 @@ def main() -> None:
             if len(code) < 2 or code[0] not in args.types:
                 continue
             image_id = f"uc3m_{official}_{stem}_{k}"
-            crop_path = out / official / f"{image_id}.jpg"
+            crop_path = out / official / f"{image_id}.png"
             if "imageHeight" in ann and "imageWidth" in ann:
                 H, W = int(ann["imageHeight"]), int(ann["imageWidth"])
             else:
@@ -119,19 +119,20 @@ def main() -> None:
             mx, my = (x1 - x0) * args.margin, (y1 - y0) * args.margin
             cx0, cy0 = int(max(0, x0 - mx)), int(max(0, y0 - my))
             cx1, cy1 = int(min(W, x1 + mx)), int(min(H, y1 + my))
-            scale = min(1.0, args.max_plate_width / max(float(np.linalg.norm(corners[1] - corners[0])), 1.0))
+            plate_w = max(float(np.linalg.norm(corners[1] - corners[0])), 1.0)
+            scale = min(1.0, args.max_plate_width / plate_w) if args.max_plate_width > 0 else 1.0
             if not crop_path.exists():  # re-runs resume where they stopped
                 img = read_image() if img is None else img
                 crop = img[cy0:cy1, cx0:cx1]
                 if scale < 1.0:
                     crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-                tmp = crop_path.with_name(crop_path.stem + ".part.jpg")
-                D.imwrite_rgb(tmp, crop)  # JPEG q95, like the source photos
+                tmp = crop_path.with_name(crop_path.stem + ".part.png")
+                D.imwrite_rgb(tmp, crop)  # lossless, no second JPEG round
                 tmp.replace(crop_path)
             split = "test" if official == "test" else ("val" if rnd.random() < args.val_frac else "train")
             rows.append({
                 "image_id": image_id,
-                "path": f"{out.name}/{official}/{image_id}.jpg",
+                "path": f"{out.name}/{official}/{image_id}.png",
                 "plate_text": text,  # keeps '*' for masked characters
                 "plate_id": image_id,  # every plate in UC3M-LP is a different vehicle
                 "split": split,

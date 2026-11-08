@@ -6,8 +6,14 @@
                                 Poisson-Gaussian fit -> generalized Anscombe transform ->
                                 non-local means -> inverse transform -> CLAHE with
                                 clip c0 / (1 + k * sigma_hat); gamma first if very dark
+    lowlight.auto               the same building blocks, but the method decides per image
+                                whether each one is needed (blind setting: it is never
+                                told whether the image is dark or noisy)
     lowlight.zero_dce           Zero-DCE++ (official network + weights). Fine-tuned
                                 weights: pass `weights:` in the config.
+
+Adaptive methods write what they measured/decided into aux; the pipeline saves
+scalar aux values as aux_<name> columns in results.csv.
 """
 
 from __future__ import annotations
@@ -133,6 +139,40 @@ def noise_aware_clahe(image, aux, strength: float = 1.0, c0: float = 3.0, k: flo
     if order == "none":
         return enhance(image)
     raise ValueError(f"order must be before|after|none, got {order!r}")
+
+
+# ---------------------------------------------------------------- blind / adaptive
+@register("lowlight.auto")
+def auto(image, aux, target: float = 0.45, gamma_min: float = 0.3, sigma_on: float = 3.0,
+         strength: float = 1.0, contrast_on: float = 0.18, c0: float = 3.0, k: float = 0.2, tile: int = 8, **_):
+    """Decide per image which steps are needed, from three measurements of the input:
+
+        sigma_hat  noise std (Haar MAD, 8-bit L units)  -> GAT + NLM denoising if > sigma_on
+        mean_lum   mean L / 255                         -> gamma = log(target)/log(mean) if < target
+                                                           (brightens dark images toward `target`,
+                                                            never darkens, never below gamma_min)
+        contrast   std L / 255 after the steps above    -> noise-aware CLAHE if < contrast_on
+
+    A well-exposed, clean plate passes through unchanged. Tune the three
+    thresholds on the TRAIN split, then compare with the fixed methods on val.
+    """
+    L = cv2.cvtColor(image, cv2.COLOR_RGB2LAB)[..., 0].astype(np.float32)
+    sigma_hat, mean_lum = mad_sigma(L), float(L.mean() / 255.0)
+    out = image
+    denoise = sigma_hat > float(sigma_on)
+    if denoise:
+        out = gat_nlm_denoise(out, strength)[0]
+    g = 1.0
+    if mean_lum < float(target):
+        g = float(np.clip(np.log(target) / np.log(max(mean_lum, 1e-3)), gamma_min, 1.0))
+        out = gamma(out, aux, gamma=g)
+    contrast = float(cv2.cvtColor(out, cv2.COLOR_RGB2LAB)[..., 0].std() / 255.0)
+    use_clahe = contrast < float(contrast_on)
+    if use_clahe:
+        out = clahe(out, aux, clip_limit=float(c0) / (1.0 + float(k) * sigma_hat), tile=tile)
+    aux.update(sigma_hat=sigma_hat, mean_lum=mean_lum, contrast=contrast, gamma_used=g,
+               denoised=denoise, clahe_used=use_clahe, unchanged=not (denoise or g < 1.0 or use_clahe))
+    return out
 
 
 # ---------------------------------------------------------------- Zero-DCE++

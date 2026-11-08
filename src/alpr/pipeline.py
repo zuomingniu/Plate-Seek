@@ -14,7 +14,8 @@ methods:                         # name -> chain (list of steps) or {steps, orac
   clahe: [{name: lowlight.clahe, params: {clip_limit: 2.0}}]
 
 List-valued params form a sweep (cartesian product = one "condition" each);
-{uniform: [a, b]} / {choice: [...]} are sampled per image with a fixed seed.
+{uniform: [a, b]} / {loguniform: [a, b]} / {choice: [...]} are sampled per image with a fixed seed
+(the sampled value is saved per row in results.csv, e.g. column `exposure`).
 """
 
 from __future__ import annotations
@@ -45,6 +46,8 @@ def _fmt(v: Any) -> str:
         return f"U({v['uniform'][0]},{v['uniform'][1]})"
     if isinstance(v, dict) and "choice" in v:
         return "C(" + ",".join(map(str, v["choice"])) + ")"
+    if isinstance(v, dict) and "loguniform" in v:
+        return f"logU({v['loguniform'][0]},{v['loguniform'][1]})"
     return str(v)
 
 
@@ -77,12 +80,18 @@ def _sample_param(v: Any, rng: np.random.Generator) -> Any:
         return float(rng.uniform(*v["uniform"]))
     if isinstance(v, dict) and "choice" in v:
         return v["choice"][int(rng.integers(len(v["choice"])))]
+    if isinstance(v, dict) and "loguniform" in v:
+        lo, hi = v["loguniform"]
+        return float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
     return v
 
 
 def apply_degradations(image, steps, rng, side):
+    """Apply the steps; per-image sampled values go to side["sampled"] (and into results.csv)."""
+    side["sampled"] = {}
     for name, params in steps:
         concrete = {k: _sample_param(v, rng) for k, v in params.items()}
+        side["sampled"].update({k: concrete[k] for k, v in params.items() if isinstance(v, dict)})
         image = DEGRADATIONS[name](image, rng, side, **concrete)
     return image
 
@@ -172,7 +181,11 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
                 outputs.append(out)
                 times.append(ms)
                 extras.append({"corner_err": corner_error(aux.get("pred_corners"), side.get("corners")),
-                               "failed": bool(aux.get("failed", False))})
+                               "failed": bool(aux.get("failed", False)),
+                               **side.get("sampled", {}),
+                               # what an adaptive method measured / decided, e.g. aux_gamma_used
+                               **{f"aux_{k}": v for k, v in aux.items()
+                                  if k not in ("source", "failed") and isinstance(v, (bool, int, float, np.number))}})
             preds = recognizer(outputs)
             for (mname, _), out, ms, raw, extra in zip(methods.items(), outputs, times, preds, extras):
                 pred, gt = M.visible_pair(raw, s.plate_text, keep)
