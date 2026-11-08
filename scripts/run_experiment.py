@@ -7,7 +7,7 @@
     python scripts/run_experiment.py --config configs/lowlight.yaml --set methods.clahe.0.params.clip_limit=3
 
 Results go to results/<experiment>/<timestamp>_<git-commit>/ (results.csv,
-summary.csv, tests_vs_none.csv, config_resolved.yaml, env.json). Commit only summary tables you
+summary.csv, summary_by_source.csv, tests_vs_none.csv, config_resolved.yaml, env.json). Commit only summary tables you
 cite in the report, never raw images.
 """
 
@@ -55,7 +55,15 @@ def main() -> None:
     out = save_results(df, cfg, args.out)
     table = summarize(df)
     table.to_csv(out / "summary.csv", index=False)
-    print(table.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+    show = ["condition", "method", "n", "exact_acc", "acc_ci_lo", "acc_ci_hi", "cer", "runtime_ms", "psnr", "ssim"]
+    fmt = lambda x: f"{x:.4f}"  # noqa: E731
+    print(table[[c for c in show if c in table]].to_string(index=False, float_format=fmt))
+    if df["source"].nunique() > 1:  # same table per dataset
+        by_src = summarize(df, by=("source", "condition", "method"), n_boot=200)
+        by_src.to_csv(out / "summary_by_source.csv", index=False)
+        print("\nper dataset (exact_acc):")
+        print(by_src.pivot_table(index=["condition", "method"], columns="source", values="exact_acc", sort=False)
+              .to_string(float_format=fmt))
     if "none" in set(df["method"]) and df["method"].nunique() > 1:
         compare_to_baseline(df, "none").to_csv(out / "tests_vs_none.csv", index=False)
     print(f"\nSaved to {out}")

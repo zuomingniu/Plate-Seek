@@ -4,7 +4,7 @@
     python scripts/setup.py openalpr    # OpenALPR benchmark -> data/raw, then crops + manifest
     python scripts/setup.py zerodce     # official Zero-DCE++ code + weights -> third_party/
     python scripts/setup.py nafnet      # official NAFNet code -> third_party/ (weights: see README)
-    python scripts/setup.py uc3m        # UC3M-LP: manual download (bot protection), then crops
+    python scripts/setup.py uc3m        # UC3M-LP: browser download into data/ (bot protection), then crops
 
 Everything lands inside the repo (data/, third_party/), both ignored by git.
 """
@@ -87,15 +87,10 @@ def cmd_nafnet() -> None:
 
 
 def cmd_uc3m() -> None:
-    dest = RAW / "UC3M-LP"
-    if not (dest / "train").exists():
-        print("UC3M-LP cannot be downloaded by script (the site uses bot protection).\n"
-              "1. Open https://doi.org/10.21950/OS5W4Z in a browser and download the dataset (~4.5 GB).\n"
-              f"2. Unzip it so that {dest}\\train and {dest}\\test exist (jpg + json files).\n"
-              "3. Run this command again.\n"
-              "Teammates: you do not need the full dataset. Copy the prepared folders\n"
-              "data/uc3m_crops/ and data/manifests/uc3m_crops.csv from the shared Drive instead.")
-        return
+    """UC3M-LP: the site blocks scripts, so download it once in a browser:
+    https://doi.org/10.21950/OS5W4Z (~4.5 GB zip) -> put the zip anywhere under data/.
+    No need to unzip; prepare_uc3m.py reads the zip directly.
+    Teammates can instead copy data/uc3m_crops/ + data/manifests/uc3m_crops.csv (~40 MB)."""
     run("prepare_uc3m.py")
 
 

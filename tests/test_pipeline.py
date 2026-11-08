@@ -11,7 +11,9 @@ CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 def test_expand_conditions():
     conds = expand_conditions([{"name": "motion_blur", "params": {"length": [5, 9], "angle": {"uniform": [0, 180]}}}])
     assert len(conds) == 2
-    assert "length=5" in conds[0][0] and "U(0,180)" in conds[0][0]
+    assert conds[0][0] == "length=5" and conds[1][0] == "length=9"
+    full = expand_conditions([{"name": "motion_blur", "params": {"length": 5, "angle": {"uniform": [0, 180]}}}])
+    assert "U(0,180)" in full[0][0]
     assert expand_conditions(None)[0][0] == "clean"
 
 
