@@ -20,10 +20,15 @@ def test_levenshtein_and_cer():
 def test_visible_pair_masked_labels():
     from alpr.metrics import visible_pair
 
-    # UC3M-LP: two characters masked ('*'); same-length prediction -> drop those positions
+    # UC3M-LP: two characters masked ('*'); a grey box may be read as one character ...
     assert visible_pair("2480JVX", "24*0JV*") == ("240JV", "240JV")
     assert visible_pair("2480JWX", "24*0JV*") == ("240JW", "240JV")
-    # different length -> compare against the visible characters only
+    # ... or as nothing
     assert visible_pair("240JV", "24*0JV*") == ("240JV", "240JV")
+    assert visible_pair("191LJJ", "191*LJ*") == ("191LJ", "191LJ")
+    assert visible_pair("4411WN", "441**WN") == ("441WN", "441WN")
+    # genuine errors stay errors
+    p, g = visible_pair("MS73X", "M5*73X*")
+    assert p != g and levenshtein(p, g) == 1
     # unmasked labels are unchanged
     assert visible_pair("7abc-123", "7ABC123") == ("7ABC123", "7ABC123")

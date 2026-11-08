@@ -64,7 +64,10 @@ def expand_conditions(steps: list[dict] | None) -> list[tuple[str, list[tuple[st
         concrete = [(s["name"], dict(s.get("params") or {})) for s in steps]
         for (i, k, _), value in zip(axes, combo):
             concrete[i][1][k] = value
-        label = " > ".join(f"{n}(" + ",".join(f"{k}={_fmt(v)}" for k, v in p.items()) + ")" for n, p in concrete)
+        if axes:  # short label: only the swept parameters (the rest is in config_resolved.yaml)
+            label = ",".join(f"{k}={_fmt(v)}" for (_, k, _), v in zip(axes, combo))
+        else:
+            label = " > ".join(f"{n}(" + ",".join(f"{k}={_fmt(v)}" for k, v in p.items()) + ")" for n, p in concrete)
         out.append((label, concrete))
     return out
 
@@ -137,8 +140,8 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
             raise FileNotFoundError(f"No manifest found among {manifests} under {root}. "
                                     "Run `python scripts/setup.py check` to see what is prepared.")
         df = pd.concat(frames, ignore_index=True)
-        if ds.get("limit"):
-            df = df.head(int(ds["limit"]))
+        if ds.get("limit"):  # random but fixed subset, so a quick run still mixes the datasets
+            df = df.sample(min(int(ds["limit"]), len(df)), random_state=seed).sort_index()
         samples = D.iter_samples(df, root)
         total = len(df)
     else:

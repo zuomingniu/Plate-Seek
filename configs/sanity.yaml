@@ -1,7 +1,9 @@
 # OCR sanity check on CLEAN crops (Proposal Sec. 5.1). Run before freezing the recognizer:
 #   python scripts/run_experiment.py --config configs/sanity.yaml
-# Other datasets: add --manifest manifests/uc3m_crops.csv (or own_crops.csv)
+# Reports accuracy per dataset (OpenALPR US/EU/BR, UC3M-LP day/night).
 extends: common.yaml
+dataset:
+  artifacts: null            # include UC3M-LP night here
 experiment: ocr_sanity
 methods:
   none: []

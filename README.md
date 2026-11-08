@@ -57,7 +57,7 @@ python scripts/setup.py nafnet         # 官方 NAFNet 代码 → third_party/ (
 ```
 data/
   raw/openalpr-benchmarks/   setup.py openalpr 自动下载
-  raw/UC3M-LP/               手动下载 (见下)
+  doi-10.21950-os5w4z.zip    UC3M-LP 浏览器下载的原始 zip (见下)
   openalpr_crops/  uc3m_crops/  own_crops/      裁剪后的车牌图
   manifests/       openalpr_crops.csv  uc3m_crops.csv  own_crops.csv   ← 实验只读这些
   own/raw/<日期>_<姓名>/     我们自己拍的原图 (只在 Drive)
@@ -66,8 +66,8 @@ data/
 
 | 数据集 | 内容 | 怎么拿 |
 |---|---|---|
-| OpenALPR benchmark | 444 张真实车牌 + 文本：US 222 / EU 108 / BR 114 | `python scripts/setup.py openalpr`（全自动，约 220 MB）。干净图上 OCR 基线：val 135 张整牌准确率 90.4% |
-| UC3M-LP (CC BY 4.0) | 西班牙车牌，四角点，含夜间；每牌 2 个字符打码为 `*`，评分时自动跳过 | 网站有反爬，脚本下不了。**Lexie** 在浏览器下载一次 https://doi.org/10.21950/OS5W4Z （4.5 GB），解压到 `data/raw/UC3M-LP/{train,test}`，跑 `python scripts/setup.py uc3m`，再把 `data/uc3m_crops/` 和 `data/manifests/uc3m_crops.csv` 传到 Drive。其他人直接从 Drive 复制这两样，不用下 4.5 GB |
+| OpenALPR benchmark | 444 张真实车牌 + 文本：US 222 / EU 108 / BR 114；val 135 / test 309 | `python scripts/setup.py openalpr`（全自动，约 220 MB） |
+| UC3M-LP (ODbL) | 1,975 张西班牙街景照片，保留标准单行牌后 2,498 块：train 1,620 / val 398 / test 480，其中夜间 343 块；每块车牌打码 2 个字符（`*`），评分时自动对齐跳过 | 网站拦脚本，需在浏览器打开 https://doi.org/10.21950/OS5W4Z 填表下载一次（4.5 GB zip），放进 `data/` 任意位置，运行 `python scripts/setup.py uc3m`（直接读 zip，不用解压，约 3 分钟）。组员也可以直接从 Drive 复制 `data/uc3m_crops/` 和 `data/manifests/uc3m_crops.csv`（约 40 MB） |
 | 自采数据 | 加州车牌，真实模糊/斜视/低光 | 原图传 Drive → `python scripts/annotate.py --images data/own/raw/<文件夹> --csv data/own/labels.csv` → `python scripts/prepare_own.py` |
 
 数据想放在别的盘：`setx ALPR_DATA_ROOT D:\datasets\alpr`（重开终端生效），所有脚本都会用它。
@@ -75,6 +75,8 @@ data/
 Manifest 列：`image_id, path, plate_text, plate_id, split, source, artifact, severity, corners`
 （corners = `x1 y1 ... x4 y4`，顺序 左上 右上 右下 左下；`source` ∈ openalpr_us/eu/br, uc3m, own）。
 自采数据按 **plate_id** 划分 train/val/test，同一辆车不会跨集合。
+
+合成实验默认用 OpenALPR 全部 + UC3M-LP 白天车牌作为干净原图（val 共 476 块）；UC3M-LP 夜间车牌只用于真实低光实验。OCR 在干净 val 上的基线：OpenALPR 90.4%，UC3M-LP 白天 81.5% / 夜间 78.9%。
 
 **去标识化规则（必须遵守）**：原图、`labels.csv`、自采裁剪图只放 Drive；报告和幻灯片里的车牌图要打码；GitHub 上只有代码和汇总表格。
 
