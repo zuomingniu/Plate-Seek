@@ -100,7 +100,7 @@ def main() -> None:
             if res is None:
                 continue
             cx, cy = res[0][0] / s, res[0][1] / s
-            half = max(W, H) / 10  # zoom window: 1/5 of the photo around the click
+            half = max(W, H) / 5  # zoom window: 2/5 of the photo around the click (fits a plate up to 1/3 wide)
             x0, y0 = int(max(0, cx - half)), int(max(0, cy - half * 0.6))
             x1, y1 = int(min(W, cx + half)), int(min(H, cy + half * 0.6))
             z = 1200 / (x1 - x0)
