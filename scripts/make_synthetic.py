@@ -19,7 +19,7 @@ import pandas as pd
 
 from alpr import data as D
 from alpr.config import load_config
-from alpr.pipeline import apply_degradations, expand_conditions
+from alpr.pipeline import apply_degradations, expand_conditions, load_dataset
 
 
 def main() -> None:
@@ -30,12 +30,14 @@ def main() -> None:
     ap.add_argument("--limit", type=int)
     args = ap.parse_args()
 
-    cfg = load_config(args.config)
-    ds = cfg.get("dataset") or {}
+    cfg = load_config(args.config)  # same data selection as run_experiment.py
+    cfg.setdefault("dataset", {})
+    if args.split:
+        cfg["dataset"]["split"] = args.split
+    if args.limit:
+        cfg["dataset"]["limit"] = args.limit
     root = D.data_root(cfg)
-    manifest = Path(ds["manifest"])
-    manifest = manifest if manifest.is_absolute() else root / manifest
-    df = D.load_manifest(manifest, args.split or ds.get("split"), ds.get("sources"), args.limit or ds.get("limit"))
+    df = load_dataset(cfg)
     out = Path(args.out)
     seed = int(cfg.get("seed", 253))
     rows = []

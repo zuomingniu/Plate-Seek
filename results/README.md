@@ -1,4 +1,4 @@
-# results/ (git-ignored)
+# results/ (git 忽略)
 
-`scripts/run_experiment.py` writes one folder per run: `results/<experiment>/<timestamp>_<commit>/`.
-Copy the `summary.csv` files you cite in the report/slides to the shared Drive (`04_results/`).
+`scripts/run_experiment.py` 每次运行在这里建一个文件夹：`results/<experiment>/<时间>_<commit>/`。
+报告和幻灯片里引用的结果表复制到共享 Drive。

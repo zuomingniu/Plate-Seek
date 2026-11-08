@@ -253,6 +253,8 @@ python scripts/run_experiment.py --config configs/lowlight.yaml --split test    
 | `tests_vs_none.csv` | 相对 `none` 的配对检验：McNemar 检验准确率，Wilcoxon 检验 CER |
 | `config_resolved.yaml`、`env.json` | 复现所需的配置和环境 |
 
+合并几次运行的结果再汇总（例如分批跑完的结果）：`python scripts/summarize.py results/<实验>/*/results.csv --tests`。
+
 配置用 `extends:` 继承 `common.yaml`。子配置里的 `methods` 会**合并**到父配置；想去掉父配置的方法，就直接继承 `common.yaml`。
 
 ---

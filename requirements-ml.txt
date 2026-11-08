@@ -1,5 +1,3 @@
-# Learned methods (NAFNet, Zero-DCE++, corner detector). CPU wheels are enough
-# for inference on plate crops; fine-tuning NAFNet is the one job that wants a GPU
-# (Google Colab or UCSD DSMLP).
+# Learned methods (Zero-DCE++ and whatever Kyna / Lexie add). CPU wheels are enough
+# for inference on plate crops; long fine-tuning can go to Colab or UCSD DSMLP.
 torch>=2.2
-torchvision>=0.17

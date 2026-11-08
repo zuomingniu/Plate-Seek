@@ -1,14 +1,13 @@
 """Run one experiment config end to end and save results.
 
     python scripts/run_experiment.py --config configs/lowlight.yaml
-    python scripts/run_experiment.py --config configs/motion.yaml --limit 50     # quick check
-    python scripts/run_experiment.py --config configs/geometry.yaml --split test # FINAL run only
-    python scripts/run_experiment.py --config configs/sanity.yaml --manifest manifests/uc3m_crops.csv
+    python scripts/run_experiment.py --config configs/lowlight.yaml --limit 30   # quick check, random 30 plates
+    python scripts/run_experiment.py --config configs/lowlight.yaml --split test # FINAL run only
     python scripts/run_experiment.py --config configs/lowlight.yaml --set methods.clahe.0.params.clip_limit=3
+    python scripts/run_experiment.py --config configs/sanity.yaml --manifest manifests/openalpr_crops.csv --set dataset.artifacts=null
 
-Results go to results/<experiment>/<timestamp>_<git-commit>/ (results.csv,
-summary.csv, summary_by_*.csv, decisions.csv, tests_vs_none.csv, config_resolved.yaml, env.json). Commit only summary tables you
-cite in the report, never raw images.
+Results go to results/<experiment>/<timestamp>_<git-commit>/: results.csv, summary.csv,
+summary_by_*.csv, decisions.csv, tests_vs_none.csv, config_resolved.yaml, env.json.
 """
 
 import argparse
