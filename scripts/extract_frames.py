@@ -11,8 +11,8 @@ track, then pick per track
     lp   low light + perspective    sharp + oblique          (if there is one)
     lbp  low light + blur + persp.  blurred + oblique        (if there is one)
 
-"sharp/blurred" is measured relative to the sharpest frame of the same plate
-(normalised Laplacian energy of the plate region); "frontal/oblique" from the
+"sharp/blurred" is measured relative to the sharpest frames of the same plate
+(gradient energy in 4 directions, the most blurred direction counts); "frontal/oblique" from the
 detection box width/height relative to the most frontal view of that plate.
 Thresholds are options below; tune them on the first test videos.
 
@@ -31,15 +31,16 @@ import pandas as pd
 from alpr import data as D
 
 
-def sharpness(gray: np.ndarray) -> float:
-    """Gradient energy along the WEAKEST of 4 directions, normalised by contrast.
-    Motion blur removes detail along the motion direction only, so the minimum over
-    directions reacts to blur in any direction; a light blur first so noise counts less."""
+def sharpness(gray: np.ndarray) -> np.ndarray:
+    """Gradient energy in 4 directions (0, 90, 45, 135 deg), normalised by contrast.
+    Motion blur removes detail along its direction only, so pick() compares each
+    direction with the same plate's sharpest frame and keeps the worst one.
+    A light blur first, so sensor noise counts less."""
     g = cv2.resize(gray, (int(64 * gray.shape[1] / max(gray.shape[0], 1)), 64), interpolation=cv2.INTER_AREA)
     g = cv2.GaussianBlur(g.astype(np.float32), (0, 0), 1.0)
     gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
     energy = [np.mean(gx**2), np.mean(gy**2), np.mean((gx + gy) ** 2) / 2, np.mean((gx - gy) ** 2) / 2]
-    return float(np.sqrt(min(energy)) / (g.std() + 1e-3))
+    return np.sqrt(np.array(energy)) / (g.std() + 1e-3)
 
 
 def iou(a, b) -> float:
@@ -106,10 +107,10 @@ def save_crops(video: Path, wanted: dict, out: Path) -> dict:
 
 def pick(track, args):
     """Choose up to one frame per category; returns {code: detection}."""
-    sharp_max = max(d["sharp"] for d in track)
+    ref = np.quantile(np.stack([d["sharp"] for d in track]), 0.95, axis=0)  # per direction, robust max
     aspect_ref = np.quantile([d["aspect"] for d in track], 0.95)
     for d in track:
-        d["sharp_rel"] = d["sharp"] / sharp_max
+        d["sharp_rel"] = float(np.min(d["sharp"] / ref))  # the most blurred direction decides
         d["aspect_rel"] = d["aspect"] / aspect_ref
     frontal = [d for d in track if d["aspect_rel"] >= args.frontal]
     oblique = [d for d in track if d["aspect_rel"] <= args.oblique]
@@ -119,14 +120,14 @@ def pick(track, args):
     cands = [d for d in frontal if is_sharp(d)]
     if not cands:
         return chosen
-    chosen["l"] = max(cands, key=lambda d: (d["sharp"], d["width"]))
+    chosen["l"] = max(cands, key=lambda d: (d["sharp_rel"], d["width"]))
     for code, pool, rule in [("lb", frontal, is_blur), ("lp", oblique, is_sharp), ("lbp", oblique, is_blur)]:
         cands = [d for d in pool if rule(d) and all(d is not c for c in chosen.values())]
         if cands:
             if "b" in code:  # moderate blur: closest to the target, larger plate wins ties
                 chosen[code] = min(cands, key=lambda d: (abs(d["sharp_rel"] - args.blur_target), -d["width"]))
             else:  # most oblique sharp view
-                chosen[code] = min(cands, key=lambda d: (d["aspect_rel"], -d["sharp"]))
+                chosen[code] = min(cands, key=lambda d: (d["aspect_rel"], -d["sharp_rel"]))
     return chosen
 
 
