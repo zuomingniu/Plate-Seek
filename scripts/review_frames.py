@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from alpr import data as D
-from alpr.own import CODES
+from alpr.own import CODES, require_gui
 
 FIELDS = ["image_id", "path", "plate_text", "plate_id", "split", "source", "artifact", "severity", "corners"]
 ORDER = ["l", "lb", "lp", "lbp"]
@@ -54,6 +54,7 @@ def main() -> None:
     ap.add_argument("--candidates", help="default: data/own/candidates")
     args = ap.parse_args()
 
+    require_gui()
     own = D.data_root() / "own"
     cand_root = Path(args.candidates) if args.candidates else own / "candidates"
     labels_path = own / f"labels_{args.who}.csv"

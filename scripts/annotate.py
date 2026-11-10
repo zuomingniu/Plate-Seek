@@ -22,7 +22,7 @@ import cv2
 import numpy as np
 
 from alpr.data import format_corners, imread_rgb, rel_to_data
-from alpr.own import parse_name
+from alpr.own import parse_name, require_gui
 
 FIELDS = ["image_id", "path", "plate_text", "plate_id", "split", "source", "artifact", "severity", "corners"]
 CORNER_NAMES = ["top-left", "top-right", "bottom-right", "bottom-left"]
@@ -61,6 +61,7 @@ def main() -> None:
     ap.add_argument("--csv", help="default: data/own/labels_<W>.csv next to raw/")
     args = ap.parse_args()
 
+    require_gui()
     folder = Path(args.folder)
     files = [f for f in folder.glob("*.jpg") if parse_name(f.stem)]
     others = [f.name for f in folder.glob("*.jpg") if not parse_name(f.stem)]
