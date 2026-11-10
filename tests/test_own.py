@@ -24,6 +24,7 @@ def test_parse_name():
     assert parse_name("A012_c") == {"vehicle": "A012", "code": "c", "artifact": "clean"}
     assert parse_name("K030_bp1")["artifact"] == "blur+perspective"
     assert parse_name("L101_lb12")["artifact"] == "lowlight+blur"
+    assert parse_name("A150_lbp")["artifact"] == "lowlight+blur+perspective"
     for bad in ["IMG_1234", "A12_c", "X012_c", "A012_q1", "A012_c_1"]:
         assert parse_name(bad) is None
 
