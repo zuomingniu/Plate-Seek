@@ -65,6 +65,27 @@ def data_root(cfg: dict | None = None) -> Path:
     return root if root.is_absolute() else repo_root() / root
 
 
+def rel_to_data(path: str | Path) -> str:
+    """Path stored in label files: relative to the data root when inside it, so the
+    same labels work on every teammate's computer."""
+    path = Path(path).resolve()
+    try:
+        return path.relative_to(data_root().resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def resolve_data(path: str | Path) -> Path:
+    """Inverse of rel_to_data (also accepts older repo-relative paths like data/own/...)."""
+    p = Path(path)
+    if p.is_absolute():
+        return p
+    for base in (data_root(), repo_root()):
+        if (base / p).exists():
+            return base / p
+    return data_root() / p
+
+
 def imread_rgb(path: str | Path) -> np.ndarray:
     """Read an image as RGB uint8. Works with non-ASCII Windows paths."""
     buf = np.fromfile(str(path), dtype=np.uint8)

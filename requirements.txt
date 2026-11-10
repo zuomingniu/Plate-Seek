@@ -6,6 +6,7 @@ pandas>=2.1
 pyyaml>=6.0
 tqdm>=4.66                 # progress bars (optional)
 pillow>=10.0                # photo naming tool (EXIF)
+open-image-models>=0.6      # plate detector for night-video frame extraction (ONNX, CPU)
 pytest>=8.0
 # fixed recognizer (ONNX, CPU)
 fast-plate-ocr>=1.1

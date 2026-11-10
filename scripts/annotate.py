@@ -21,7 +21,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from alpr.data import format_corners, imread_rgb
+from alpr.data import format_corners, imread_rgb, rel_to_data
 from alpr.own import parse_name
 
 FIELDS = ["image_id", "path", "plate_text", "plate_id", "split", "source", "artifact", "severity", "corners"]
@@ -79,7 +79,7 @@ def main() -> None:
             for r in csv.DictReader(fh):
                 done.add(r["path"])
                 text_of.setdefault(r["plate_id"], r["plate_text"])
-    todo = [f for f in files if f.as_posix() not in done]
+    todo = [f for f in files if rel_to_data(f) not in done]
     print(f"{len(files) - len(todo)} already labelled, {len(todo)} to go -> {csv_path}")
 
     new_file = not csv_path.exists()
@@ -120,7 +120,7 @@ def main() -> None:
             sev = input("  angle by eye, e.g. 30 (Enter = skip): ").strip() if "perspective" in info["artifact"] else ""
             writer.writerow({
                 "image_id": f"own_{f.stem}",
-                "path": f.as_posix(),
+                "path": rel_to_data(f),  # relative to data/, works on every computer
                 "plate_text": text,
                 "plate_id": vid,  # pseudonym, so the split never separates photos of one car
                 "split": "",      # assigned by prepare_own.py, per vehicle
