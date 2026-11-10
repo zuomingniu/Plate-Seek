@@ -32,10 +32,14 @@ from alpr import data as D
 
 
 def sharpness(gray: np.ndarray) -> float:
-    """Laplacian energy of the plate, normalised by contrast; a light blur first so noise counts less."""
+    """Gradient energy along the WEAKEST of 4 directions, normalised by contrast.
+    Motion blur removes detail along the motion direction only, so the minimum over
+    directions reacts to blur in any direction; a light blur first so noise counts less."""
     g = cv2.resize(gray, (int(64 * gray.shape[1] / max(gray.shape[0], 1)), 64), interpolation=cv2.INTER_AREA)
     g = cv2.GaussianBlur(g.astype(np.float32), (0, 0), 1.0)
-    return float(np.abs(cv2.Laplacian(g, cv2.CV_32F)).mean() / (g.std() + 1e-3))
+    gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
+    energy = [np.mean(gx**2), np.mean(gy**2), np.mean((gx + gy) ** 2) / 2, np.mean((gx - gy) ** 2) / 2]
+    return float(np.sqrt(min(energy)) / (g.std() + 1e-3))
 
 
 def iou(a, b) -> float:
@@ -133,7 +137,7 @@ def main() -> None:
     ap.add_argument("--model", default="yolo-v9-s-608-license-plate-end2end",
                     help="the larger s-608 finds dark plates the tiny t-640 misses")
     ap.add_argument("--stride", type=int, default=3, help="look at every n-th frame")
-    ap.add_argument("--min-conf", type=float, default=0.3)
+    ap.add_argument("--min-conf", type=float, default=0.2, help="detector confidence; false hits are removed in review")
     ap.add_argument("--min-width", type=int, default=80, help="plates narrower than this (pixels) are ignored")
     ap.add_argument("--min-track", type=int, default=5, help="plates seen in fewer sampled frames are ignored")
     ap.add_argument("--max-gap", type=int, default=10, help="sampled frames a plate may be missed before its track ends")
