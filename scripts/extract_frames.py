@@ -40,7 +40,7 @@ def sharpness(gray: np.ndarray) -> np.ndarray:
     g = cv2.GaussianBlur(g.astype(np.float32), (0, 0), 1.0)
     gx, gy = cv2.Sobel(g, cv2.CV_32F, 1, 0), cv2.Sobel(g, cv2.CV_32F, 0, 1)
     energy = [np.mean(gx**2), np.mean(gy**2), np.mean((gx + gy) ** 2) / 2, np.mean((gx - gy) ** 2) / 2]
-    return np.sqrt(np.array(energy)) / (g.std() + 1e-3)
+    return np.array(energy) / (g.var() + 1e-3)  # energy, not RMS: falls ~1/blur length, so blur shows clearly
 
 
 def iou(a, b) -> float:
@@ -107,13 +107,20 @@ def save_crops(video: Path, wanted: dict, out: Path) -> dict:
 
 def pick(track, args):
     """Choose up to one frame per category; returns {code: detection}."""
-    ref = np.quantile(np.stack([d["sharp"] for d in track]), 0.95, axis=0)  # per direction, robust max
     aspect_ref = np.quantile([d["aspect"] for d in track], 0.95)
     for d in track:
-        d["sharp_rel"] = float(np.min(d["sharp"] / ref))  # the most blurred direction decides
         d["aspect_rel"] = d["aspect"] / aspect_ref
-    frontal = [d for d in track if d["aspect_rel"] >= args.frontal]
-    oblique = [d for d in track if d["aspect_rel"] <= args.oblique]
+        d["view"] = "frontal" if d["aspect_rel"] >= args.frontal else "oblique" if d["aspect_rel"] <= args.oblique else "mid"
+    # sharpness is compared with the sharpest frames of the SAME view (an oblique view packs the
+    # strokes closer, which raises the gradient energy by itself)
+    every = np.quantile(np.stack([d["sharp"] for d in track]), 0.95, axis=0)
+    for view in ("frontal", "oblique", "mid"):
+        group = [d for d in track if d["view"] == view]
+        ref = np.quantile(np.stack([d["sharp"] for d in group]), 0.95, axis=0) if len(group) >= 3 else every
+        for d in group:
+            d["sharp_rel"] = float(np.min(d["sharp"] / ref))  # the most blurred direction decides
+    frontal = [d for d in track if d["view"] == "frontal"]
+    oblique = [d for d in track if d["view"] == "oblique"]
     is_sharp = lambda d: d["sharp_rel"] >= args.sharp  # noqa: E731
     is_blur = lambda d: d["sharp_rel"] <= args.blur  # noqa: E731
     chosen = {}
