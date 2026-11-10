@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 
 from alpr import data as D
-from alpr.own import CODES, capture_info, strip_exif
+from alpr.own import CODES, capture_info, require_gui, strip_exif
 
 KEYS = {"c": "c", "b": "b", "p": "p", "l": "l", "1": "bp", "2": "lb", "3": "lp"}
 
@@ -49,6 +49,7 @@ def main() -> None:
     ap.add_argument("--start", type=int, help="first vehicle number (default: continue after the last one)")
     args = ap.parse_args()
 
+    require_gui()
     files = [f for f in Path(args.folder).iterdir() if f.suffix.lower() in {".jpg", ".jpeg", ".heic", ".png"}]
     heic = [f.name for f in files if f.suffix.lower() == ".heic"]
     if heic:

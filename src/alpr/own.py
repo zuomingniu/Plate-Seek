@@ -83,3 +83,16 @@ def strip_exif(data: bytes) -> bytes:
             out += seg
         i += 2 + length
     return bytes(out)
+
+
+def require_gui() -> None:
+    """The labelling tools need OpenCV windows; the 'headless' OpenCV build has none."""
+    import cv2
+
+    try:
+        cv2.namedWindow("_check", cv2.WINDOW_NORMAL)
+        cv2.destroyWindow("_check")
+    except cv2.error:
+        raise SystemExit("This OpenCV build cannot open windows (opencv-python-headless is installed).\n"
+                         "Fix once:  pip uninstall -y opencv-python-headless opencv-python\n"
+                         "           pip install opencv-python") from None
