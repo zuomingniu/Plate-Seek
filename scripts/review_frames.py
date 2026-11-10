@@ -4,12 +4,13 @@
 
 One window per plate shows its frames side by side (brightened for viewing only;
 the saved files are untouched), labelled with their type. Keys:
-    1 2 3 4   drop / restore that frame (wrong type, not that plate, unusable)
+    1 ... 6   drop / restore that frame (wrong type, not that plate, unusable)
     Enter     accept -> type the plate text in the terminal
               (empty text = this plate is unreadable and is dropped)
     s         drop the whole plate      q   stop (progress is kept)
-Accepted frames go to data/own/raw/<W>_v01/ as A151_l.png, A151_lb.png, ...
-and into data/own/labels_<W>.csv; afterwards run scripts/prepare_own.py.
+Low light is offered up to 3 times (#1 = sharpest by the measure); the first one
+you do not drop is kept. Accepted frames go to data/own/raw/<W>_v01/ as A151_l.png,
+A151_lb.png, ... and into data/own/labels_<W>.csv; then run scripts/prepare_own.py.
 The same plate text seen in another video/track gets the same vehicle id, and
 each vehicle keeps at most one frame per type.
 """
@@ -77,7 +78,8 @@ def main() -> None:
         for track, g in df.groupby("track", sort=False):
             key = f"{csv_file.parent.name}/{track}"
             if key not in done:
-                g = g.set_index("code").reindex([c for c in ORDER if c in set(g["code"])]).reset_index()
+                g = g.assign(_o=g["code"].map(ORDER.index), rank=pd.to_numeric(g.get("rank", 1)))
+                g = g.sort_values(["_o", "rank"]).drop(columns="_o").reset_index(drop=True)
                 plates.append((key, csv_file.parent, g))
     print(f"{len(plates)} plates to review -> {out_dir}")
 
@@ -90,12 +92,12 @@ def main() -> None:
             writer.writeheader()
         for n, (key, folder, g) in enumerate(plates, 1):
             tiles = [D.imread_rgb(folder / f)[..., ::-1].copy() for f in g["file"]]
-            labels = [CODES[c] for c in g["code"]]
+            labels = [CODES[c] + (f" #{r}" if c == "l" else "") for c, r in zip(g["code"], g["rank"])]
             dropped: set[int] = set()
             while True:
-                show(tiles, labels, dropped, f"{n}/{len(plates)}  {key}   1-4 drop, Enter accept, s skip, q quit")
+                show(tiles, labels, dropped, f"{n}/{len(plates)}  {key}   1-{len(tiles)} drop, Enter accept, s skip, q quit")
                 k = cv2.waitKey(0) & 0xFF
-                if chr(k) in "1234" and int(chr(k)) <= len(tiles):
+                if chr(k) in "123456789" and int(chr(k)) <= len(tiles):
                     dropped ^= {int(chr(k)) - 1}
                 elif k in (13, 10, ord("s"), ord("q")):
                     break
@@ -132,7 +134,7 @@ def main() -> None:
                     "corners": r["corners"],  # detection box (axis-aligned)
                 })
             fh.flush()
-            print(f"  -> {vid}: {', '.join(c for i, c in enumerate(g['code']) if i not in dropped)}")
+            print(f"  -> {vid}: {', '.join(sorted({c for i, c in enumerate(g['code']) if i not in dropped}, key=ORDER.index))}")
     cv2.destroyAllWindows()
     print("Done. Upload data/own/raw/<W>_vNN and labels to the Drive; then python scripts/prepare_own.py")
 
