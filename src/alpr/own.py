@@ -1,10 +1,11 @@
 """Our own photos: file-name convention and EXIF handling (see README, section "自采数据").
 
-File name:  <W><NNN>_<code>[k].jpg      e.g. A012_c.jpg, A012_l2.jpg, K030_bp1.jpg
+File name:  <W><NNN>_<code>[k].jpg|png  e.g. A012_c.jpg, A012_l2.jpg, K030_bp1.jpg
     W     who took it: A = Alex, K = Kyna, L = Lexie
     NNN   vehicle number of that person (001, 002, ...); also the pseudonymous plate_id
     code  c  clean reference (one per vehicle)      b  blur        p  perspective
           l  low light       bp blur+perspective    lb low light+blur    lp low light+perspective
+          lbp low light+blur+perspective (frames taken from night videos)
     k     1, 2, ... for several photos of the same kind
 """
 
@@ -21,9 +22,10 @@ CODES = {
     "bp": "blur+perspective",
     "lb": "lowlight+blur",
     "lp": "lowlight+perspective",
+    "lbp": "lowlight+blur+perspective",
 }
 WHO = {"A": "Alex", "K": "Kyna", "L": "Lexie"}
-NAME_RE = re.compile(r"^(?P<vehicle>[AKL]\d{3})_(?P<code>bp|lb|lp|c|b|p|l)(?P<k>\d*)$")
+NAME_RE = re.compile(r"^(?P<vehicle>[AKL]\d{3})_(?P<code>lbp|bp|lb|lp|c|b|p|l)(?P<k>\d*)$")
 
 
 def parse_name(stem: str) -> dict | None:
