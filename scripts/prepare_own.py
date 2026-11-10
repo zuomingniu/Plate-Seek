@@ -27,7 +27,6 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=253)
     args = ap.parse_args()
 
-    root = D.repo_root()
     paths = [Path(p) for p in args.labels] if args.labels else sorted((D.data_root() / "own").glob("labels*.csv"))
     if not paths:
         raise SystemExit("no labels found: run scripts/annotate.py first (or copy labels_*.csv from the Drive)")
@@ -50,8 +49,7 @@ def main() -> None:
     out_dir = data_root / "own_crops"
     rows = []
     for r in labels.itertuples(index=False):
-        src = Path(r.path)
-        src = src if src.is_absolute() else root / src
+        src = D.resolve_data(r.path)
         img = D.imread_rgb(src)
         corners = D.parse_corners(r.corners)
         if corners is None:

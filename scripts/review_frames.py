@@ -122,7 +122,7 @@ def main() -> None:
                 have.add((vid, r["code"]))
                 writer.writerow({
                     "image_id": f"own_{vid}_{r['code']}",
-                    "path": (out_dir / name).as_posix(),
+                    "path": D.rel_to_data(out_dir / name),
                     "plate_text": text,
                     "plate_id": vid,
                     "split": "",
