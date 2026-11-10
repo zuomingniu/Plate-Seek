@@ -130,7 +130,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--videos", required=True, help="a video file or a folder of videos")
     ap.add_argument("--out", help="default: data/own/candidates")
-    ap.add_argument("--model", default="yolo-v9-t-640-license-plate-end2end")
+    ap.add_argument("--model", default="yolo-v9-s-608-license-plate-end2end",
+                    help="the larger s-608 finds dark plates the tiny t-640 misses")
     ap.add_argument("--stride", type=int, default=3, help="look at every n-th frame")
     ap.add_argument("--min-conf", type=float, default=0.3)
     ap.add_argument("--min-width", type=int, default=80, help="plates narrower than this (pixels) are ignored")
@@ -145,7 +146,7 @@ def main() -> None:
 
     from open_image_models import create_detector
 
-    det = create_detector(args.model)
+    det = create_detector(args.model, conf_thresh=args.min_conf)
     src = Path(args.videos)
     videos = sorted(p for p in (src.iterdir() if src.is_dir() else [src])
                     if p.suffix.lower() in {".mp4", ".mov", ".mkv", ".avi"})
