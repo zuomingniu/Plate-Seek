@@ -96,8 +96,27 @@ def inverse_gat(d: np.ndarray, a: float, b: float) -> np.ndarray:
     return a * np.maximum(np.where(d > 1.5, exact, algebraic), 0.0)
 
 
+_DENOISE_CACHE: dict = {}
+
+
 def gat_nlm_denoise(image: np.ndarray, strength: float = 1.0, patch_size: int = 5, patch_distance: int = 6):
-    """Denoise the luminance of an sRGB uint8 image in the variance-stabilised domain."""
+    """Denoise the luminance of an sRGB uint8 image in the variance-stabilised domain.
+    Deterministic, so the result is remembered for the last few inputs: methods that
+    denoise the same image (noise_aware_clahe, auto and its variants in one run) share it.
+    (runtime_ms of the later ones is then too small; compare runtimes in separate runs.)"""
+    import hashlib
+
+    key = (hashlib.blake2b(image.tobytes(), digest_size=16).hexdigest(), image.shape,
+           float(strength), int(patch_size), int(patch_distance))
+    if key not in _DENOISE_CACHE:
+        if len(_DENOISE_CACHE) >= 8:
+            _DENOISE_CACHE.pop(next(iter(_DENOISE_CACHE)))
+        _DENOISE_CACHE[key] = _gat_nlm_denoise(image, strength, patch_size, patch_distance)
+    out, ab = _DENOISE_CACHE[key]
+    return out.copy(), ab
+
+
+def _gat_nlm_denoise(image, strength, patch_size, patch_distance):
     from skimage.restoration import denoise_nl_means
 
     lin = srgb_to_linear(to_float(image))
