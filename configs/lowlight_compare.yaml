@@ -1,0 +1,10 @@
+# Alex. lowlight.yaml (synthetic exposure sweep) + the learned methods. Needs torch:
+#   pip install -r requirements-ml.txt ; python scripts/setup.py zerodce
+# Fine-tuned weights: scripts/train_zero_dce.py (see weights/README.md).
+extends: lowlight.yaml
+experiment: lowlight_synthetic_compare
+methods:
+  zero_dce: [{name: lowlight.zero_dce, params: {work_height: 64}}]                 # official weights
+  zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]
+  zero_dce_ocr: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_ocr.pth, work_height: 64}}]
+  zero_dce_ocr10: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_ocr10.pth, work_height: 64}}]
