@@ -9,15 +9,14 @@ Each photo is shown in shooting order. Press the key for what it is:
     b  blur      p  perspective      l  low light
     1  blur+perspective    2  low light+blur    3  low light+perspective
     x  discard (bad photo)    z  undo last    q  stop and save what is done
-Output: data/own/raw/<W>_s<NN>/  (A012_c.jpg, A012_l1.jpg, ...), EXIF removed, plus
-capture_info.csv (exposure time, ISO, f-number, phone model; no time or place). Your originals
+Output: data/own/raw/<W>/  (one folder per person for all sessions: A012_c.jpg, A012_l1.jpg, ...),
+EXIF removed, plus a line per photo in capture_info.csv (exposure time, ISO, f-number, phone model; no time or place). Your originals
 are not touched; delete them after checking the output. Vehicle numbers continue
 from what already exists in data/own/raw (sync the shared Drive folder first).
 """
 
 import argparse
 import csv
-import re
 from pathlib import Path
 
 import cv2
@@ -63,8 +62,7 @@ def main() -> None:
     existing = [p.stem for p in raw.rglob(f"{args.who}[0-9][0-9][0-9]_*.jpg")]
     last = max([int(s[1:4]) for s in existing] or [0])
     vehicle = (args.start - 1) if args.start else last
-    sessions = [int(m[1]) for p in raw.glob(f"{args.who}_s*") if (m := re.match(rf"{args.who}_s(\d+)$", p.name))]
-    out_dir = raw / f"{args.who}_s{max(sessions or [0]) + 1:02d}"
+    out_dir = raw / args.who  # one folder per person; vehicle numbers keep names unique
 
     decisions = []  # (file, vehicle number or None, code or None)
     i = 0
@@ -111,12 +109,18 @@ def main() -> None:
     for f, v, code in kept:
         n = counts[(v, code)] = counts.get((v, code), 0) + 1
         name = f"{args.who}{v:03d}_{code}" + ("" if code == "c" else str(n)) + ".jpg"
+        while code != "c" and (out_dir / name).exists():  # --start reused a vehicle number
+            n = counts[(v, code)] = n + 1
+            name = f"{args.who}{v:03d}_{code}{n}.jpg"
         data = f.read_bytes()
         info_rows.append({"file": name, **capture_info(data)})
         (out_dir / name).write_bytes(strip_exif(data))
-    with open(out_dir / "capture_info.csv", "w", newline="", encoding="utf-8") as fh:
+    info_csv = out_dir / "capture_info.csv"
+    new = not info_csv.exists()
+    with open(info_csv, "a", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=["file", "exposure_s", "iso", "f_number", "camera"])
-        w.writeheader()
+        if new:
+            w.writeheader()
         w.writerows(info_rows)
     vehicles = sorted({v for _, v, _ in kept})
     no_ref = [v for v in vehicles if (v, "c") not in counts]

@@ -9,8 +9,8 @@ the saved files are untouched), labelled with their type. Keys:
               (empty text = this plate is unreadable and is dropped)
     s         drop the whole plate      q   stop (progress is kept)
 Low light is offered up to 3 times (#1 = sharpest by the measure); the first two
-you do not drop are kept (more training data); every other type keeps one. Accepted frames go to data/own/raw/<W>_v01/ as A151_l.png,
-A151_lb.png, ... and into data/own/labels_<W>.csv; then run scripts/prepare_own.py.
+you do not drop are kept (more training data); every other type keeps one. Accepted frames go to data/own/raw/<W>/ (one folder per person) as A151_l1.png,
+A151_lb1.png, ... and into data/own/labels_<W>.csv; then run scripts/prepare_own.py.
 The same plate text seen in another video/track gets the same vehicle id, and
 each vehicle keeps at most one frame per type.
 """
@@ -73,8 +73,7 @@ def main() -> None:
     numbers = [int(v[1:]) for v in vehicle_of.values() if v[:1] == args.who and v[1:].isdigit()]
     numbers += [int(p.stem[1:4]) for p in raw.rglob(f"{args.who}[0-9][0-9][0-9]_*") if p.stem[1:4].isdigit()]
     next_no = max(numbers or [0]) + 1
-    sessions = [int(p.name.split("_v")[1]) for p in raw.glob(f"{args.who}_v*") if p.name.split("_v")[1].isdigit()]
-    out_dir = raw / f"{args.who}_v{max(sessions or [0]) + 1:02d}"
+    out_dir = raw / args.who  # one folder per person; vehicle ids keep names unique
 
     plates = []
     for csv_file in sorted(cand_root.glob("*/candidates.csv")):
@@ -141,7 +140,7 @@ def main() -> None:
             fh.flush()
             print(f"  -> {vid}: {', '.join(sorted({c for i, c in enumerate(g['code']) if i not in dropped}, key=ORDER.index))}")
     cv2.destroyAllWindows()
-    print("Done. Upload data/own/raw/<W>_vNN and labels to the Drive; then python scripts/prepare_own.py")
+    print("Done. Upload data/own/raw/<W>/ and labels_<W>.csv to the Drive; then python scripts/prepare_own.py")
 
 
 if __name__ == "__main__":
