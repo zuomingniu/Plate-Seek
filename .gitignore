@@ -2,6 +2,7 @@
 data/*
 !data/README.md
 results/*
+runs/
 !results/README.md
 weights/*
 third_party/
