@@ -1,3 +1,7 @@
-# Learned methods (Zero-DCE++ and whatever Kyna / Lexie add). CPU wheels are enough
-# for inference on plate crops; long fine-tuning can go to Colab or UCSD DSMLP.
+# Learned methods (Zero-DCE++ and whatever Kyna / Lexie add). CPU wheels are enough,
+# also for fine-tuning Zero-DCE++ (scripts/train_zero_dce.py). On CPU-only machines:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+# (torchvision must come from the same index as torch, otherwise onnx2torch fails to import)
 torch>=2.2
+onnx            # OCR-guided training: the frozen OCR is converted from ONNX to torch
+onnx2torch

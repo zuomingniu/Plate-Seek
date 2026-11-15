@@ -30,7 +30,7 @@ conda activate alpr
 pip install -r requirements.txt
 pip install -e .                       # 让 `import alpr` 在任何目录可用，改代码后不用重装
 
-pytest -q                              # 全部通过（Zero-DCE 那一项会 skip）
+pytest -q                              # 全部通过（没装 torch / Zero-DCE++ 时那两项会 skip）
 python scripts/demo.py                 # 不需要数据：生成一张车牌 → 变暗 → 低光方法 → OCR
                                        # 结果图: results/demo/demo_grid.png
 python scripts/setup.py check          # 看装了什么、准备了哪些数据
@@ -295,6 +295,9 @@ data/
 | `configs/lowlight.yaml` | 合成变暗：曝光 1.0 / 0.3 / 0.1 / 0.03 + Poisson-Gaussian 噪声 | Alex |
 | `configs/lowlight_blind.yaml` | 盲测：每张图随机分到一种曝光，方法不知道是哪种 | Alex |
 | `configs/real_lowlight.yaml` | 真实照片，白天夜间混合 | Alex |
+| `configs/lowlight_compare.yaml` / `real_lowlight_compare.yaml` | 上面两个 + Zero-DCE++（官方 / 微调）和 auto+Zero-DCE++，val 对比用 | Alex |
+| `configs/tune_lowlight.yaml` | 传统方法参数搜索（只用 train） | Alex |
+| `configs/final_lowlight.yaml` | 锁定的最终对比（test 只跑一次）。结果和结论：[`docs/lowlight_results.md`](docs/lowlight_results.md) | Alex |
 | `configs/motion.yaml` / `real_motion.yaml` | 模板，只有 `none` | Kyna |
 | `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Lexie |
 
@@ -316,7 +319,11 @@ python scripts/run_experiment.py --config configs/lowlight.yaml --split test    
 | `tests_vs_none.csv` | 相对 `none` 的配对检验：McNemar 检验准确率，Wilcoxon 检验 CER |
 | `config_resolved.yaml`、`env.json` | 复现所需的配置和环境 |
 
-合并几次运行的结果再汇总（例如分批跑完的结果）：`python scripts/summarize.py results/<实验>/*/results.csv --tests`。
+合并几次运行的结果再汇总：`python scripts/summarize.py results/<实验>/*/results.csv --tests`。
+
+**很慢的实验分段跑**（例如噪声感知 CLAHE 在原分辨率 UC3M 图上每张约 0.5 s）：加 `--run-dir results/<名字> --time-limit 600`，到时间就停，再运行同一条命令接着跑，已经跑过的图会跳过；最后一段跑完自动写汇总表。
+
+**训练 Zero-DCE++**（CPU 即可，每轮 2–3 分钟）：`python scripts/train_zero_dce.py --variant zeroref --run-dir runs/zdce`（`--variant ocr` 加 OCR 损失）。同样可以反复运行续跑。说明在脚本开头，训练记录和结果在 `docs/lowlight_results.md`。
 
 配置用 `extends:` 继承 `common.yaml`。子配置里的 `methods` 会**合并**到父配置；想去掉父配置的方法，就直接继承 `common.yaml`。
 
@@ -365,7 +372,9 @@ configs/     common.yaml、sanity.yaml、各人的合成/真实实验配置
 src/alpr/    config, data, degrade, registry, ocr, metrics, pipeline, summary, stats, own, methods/
 scripts/     setup, run_experiment, summarize, demo, make_synthetic,
              prepare_uc3m, prepare_openalpr, name_photos, annotate,
-             extract_frames, review_frames, prepare_own
+             extract_frames, review_frames, prepare_own,
+             train_zero_dce, pick_lowlight_params, report_lowlight
+docs/        实验结果汇总（只有汇总数字）
 tests/       pytest，全部用生成的数据，不需要数据集
 data/ results/ weights/ third_party/    git 忽略
 ```
