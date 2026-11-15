@@ -8,3 +8,5 @@ methods:
   zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]
   zero_dce_ocr: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_ocr.pth, work_height: 64}}]
   zero_dce_ocr10: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_ocr10.pth, work_height: 64}}]
+  auto_dce: [{name: lowlight.auto, params: {brighten: zero_dce}}]                 # blind gate + official Zero-DCE++
+  auto_dce_ocr10: [{name: lowlight.auto, params: {brighten: zero_dce, weights: weights/zero_dce_ocr10.pth}}]
