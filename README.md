@@ -177,7 +177,7 @@ python scripts/prepare_own.py
 
 它会：
 - 合并三个人的标注，检查同一辆车的车牌号是否一致；
-- 按标注的角点裁出车牌（原分辨率，四周留 25% 边距），保存到 `data/own_crops/`；
+- 按标注的角点裁出车牌（原分辨率，四周各留约一个车牌宽/高的背景），保存到 `data/own_crops/`；跑实验时流水线先在整张裁剪图上做增强，再按标注框外扩 25% 裁给识别器（`common.yaml` 的 `ocr_crop_margin`），所以留白多少不影响识别率；
 - 按车辆随机分 train/val/test（60/20/20，固定种子），生成 `data/manifests/own_crops.csv`，其中包含 `artifact`（类型）、`corners`、`exposure_s`、`iso`、`camera` 等列；
 - 打印每个集合、每种类型的张数。
 
@@ -239,7 +239,7 @@ python scripts/extract_frames.py --videos data\own\video
 - **阈值可调**：`--sharp`、`--blur`、`--frontal`、`--oblique` 可以改；改完加 `--repick` 只重做第 3 遍，几秒钟。
 - **耗时**：1080p 视频在测试环境里大约是视频时长的 4 倍（6 分钟视频约 22 分钟），一般电脑会快一些；可以加 `--time-limit 600` 分段跑。
 - **已知局限**：非常模糊的帧，检测模型可能找不到车牌，所以 `lbp` 不一定每块都有。
-- **只存裁剪图**：只保存车牌加四周 50% 边距的裁剪图（PNG），不保存整帧，在 `data\own\candidates\<视频名>\`。
+- **只存裁剪图**：只保存车牌加四周各一个车牌宽/高的裁剪图（PNG，`--margin` 可改），不保存整帧，在 `data\own\candidates\<视频名>\`。
 
 **确认和输入车牌号**：
 
@@ -257,7 +257,7 @@ python scripts/review_frames.py --who A
 | `q` | 退出，进度保留 |
 
 - **保存位置**：确认后的帧存到 `data\own\raw\A_v01\`（如 `A151_l.png`、`A151_lb.png`），标注写进 `data\own\labels_A.csv`，角点是检测框。
-- **重复的车牌**：同一车牌号在不同视频里出现时，会归到同一个车辆编号，每种类型只保留一帧。
+- **重复的车牌**：同一车牌号在不同视频里出现时，会归到同一个车辆编号；低光最多保留 2 帧（两帧都清楚时，用来扩大数据集），其他类型各保留 1 帧。
 - **之后**：上传 `A_v01` 文件夹和标注到 Drive，运行 `prepare_own.py`（2.8），然后删除视频和 `candidates` 文件夹。
 
 ---
