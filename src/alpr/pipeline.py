@@ -12,6 +12,8 @@ degradation:                     # optional; omit for real degraded data
 methods:                         # name -> chain (list of steps) or {steps, oracle}
   none: []
   clahe: [{name: lowlight.clahe, params: {clip_limit: 2.0}}]
+select:                          # optional: per image, keep the method the OCR is most sure of
+  pick: {from: [none, clahe], score: mean}     # (see add_selection; never looks at the true text)
 
 List-valued params form a sweep (cartesian product = one "condition" each);
 {uniform: [a, b]} / {loguniform: [a, b]} / {choice: [...]} are sampled per image with a fixed seed
@@ -211,8 +213,8 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
                                   if k not in ("source", "failed") and isinstance(v, (bool, int, float, np.number))}})
             margin = cfg.get("ocr_crop_margin", 0.25)
             views = [ocr_view(o, side.get("corners"), margin) if o.shape == degraded.shape else o for o in outputs]
-            preds = recognizer(views)
-            for (mname, _), out, ms, raw, extra in zip(methods.items(), outputs, times, preds, extras):
+            preds = recognizer.predict(views)
+            for (mname, _), out, ms, (raw, probs), extra in zip(methods.items(), outputs, times, preds, extras):
                 pred, gt = M.visible_pair(raw, s.plate_text, keep)
                 row = {
                     "experiment": cfg.get("experiment", "run"),
@@ -228,6 +230,8 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
                     "exact": M.exact_match(pred, gt),
                     "cer": M.cer(pred, gt),
                     "runtime_ms": ms,
+                    "conf_mean": float(np.mean(probs)),  # OCR confidence (slots incl. padding)
+                    "conf_min": float(np.min(probs)),
                     **extra,
                     "psnr": np.nan,
                     "ssim": np.nan,
@@ -236,7 +240,29 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
                     row["psnr"] = M.psnr(s.image, out)
                     row["ssim"] = M.ssim(s.image, out)
                 rows.append(row)
-    return pd.DataFrame(rows)
+    return add_selection(pd.DataFrame(rows), cfg.get("select"))
+
+
+def add_selection(df: pd.DataFrame, select: dict | None) -> pd.DataFrame:
+    """Rows for confidence-based selection: for each image and condition, a selector keeps
+    the prediction of the candidate method whose OCR confidence (`score`: mean or min of the
+    per-slot probabilities) is highest; ties go to the earlier candidate. It never sees the
+    true text. runtime_ms = all candidates together (they all have to run); `selected` says
+    which candidate won."""
+    if not select or df.empty or "conf_mean" not in df:
+        return df
+    new = []
+    for name, spec in select.items():
+        cands = [m for m in (spec.get("from") or list(dict.fromkeys(df["method"]))) if m in set(df["method"])]
+        col = f"conf_{spec.get('score', 'mean')}"
+        sub = df[df["method"].isin(cands)].assign(_rank=lambda d: d["method"].map(cands.index))
+        sub = sub.sort_values([col, "_rank"], ascending=[False, True], kind="stable")
+        best = sub.drop_duplicates(["condition", "image_id"]).copy()
+        best["runtime_ms"] = best.set_index(["condition", "image_id"]).index.map(
+            sub.groupby(["condition", "image_id"])["runtime_ms"].sum())
+        best["selected"], best["method"] = best["method"], name
+        new.append(best.drop(columns="_rank"))
+    return pd.concat([df, *new], ignore_index=True)
 
 
 # ------------------------------------------------------------------ saving
@@ -251,12 +277,12 @@ def git_info() -> dict:
 
 
 def new_run_dir(cfg: dict, results_dir: str | Path | None = None) -> Path:
-    """results/<experiment>/<timestamp>_<commit>[-dirty]"""
+    """results/<experiment>_<timestamp>_<commit>[-dirty] (one level, no nesting)"""
     git = git_info()
     root = Path(results_dir or cfg.get("results_dir", "results"))
     root = root if root.is_absolute() else D.repo_root() / root
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return root / cfg.get("experiment", "run") / f"{stamp}_{git['commit']}{'-dirty' if git['dirty'] else ''}"
+    return root / f"{cfg.get('experiment', 'run')}_{stamp}_{git['commit']}{'-dirty' if git['dirty'] else ''}"
 
 
 def save_results(df: pd.DataFrame, cfg: dict, results_dir: str | Path | None = None, out: Path | None = None) -> Path:

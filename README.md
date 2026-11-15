@@ -296,9 +296,9 @@ data/
 | `configs/lowlight.yaml` | 合成变暗：曝光 1.0 / 0.3 / 0.1 / 0.03 + Poisson-Gaussian 噪声 | Alex |
 | `configs/lowlight_blind.yaml` | 盲测：每张图随机分到一种曝光，方法不知道是哪种 | Alex |
 | `configs/real_lowlight.yaml` | 真实照片，白天夜间混合 | Alex |
-| `configs/lowlight_compare.yaml` / `real_lowlight_compare.yaml` | 上面两个 + Zero-DCE++（官方 / 微调）和 auto+Zero-DCE++，val 对比用 | Alex |
 | `configs/tune_lowlight.yaml` | 传统方法参数搜索（只用 train） | Alex |
-| `configs/final_lowlight.yaml` | 锁定的最终对比（test 只跑一次）。结果和结论：[`docs/lowlight_results.md`](docs/lowlight_results.md) | Alex |
+| `configs/final_lowlight.yaml` | v1：全部低光方法（含 Zero-DCE++）锁定后的对比，test 已跑一次。结果：[`docs/lowlight_results.md`](docs/lowlight_results.md) | Alex |
+| `configs/lowlight_v2.yaml` | v2：在 v1 上加"按 OCR 置信度挑版本"，只在 val 上迭代 | Alex |
 | `configs/motion.yaml` / `real_motion.yaml` | 模板，只有 `none` | Kyna |
 | `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Lexie |
 
@@ -309,7 +309,7 @@ python scripts/run_experiment.py --config configs/lowlight.yaml --set methods.cl
 python scripts/run_experiment.py --config configs/lowlight.yaml --split test    # 只在参数锁定后跑一次
 ```
 
-每次运行输出到 `results/<experiment>/<时间>_<commit>/`：
+每次运行输出到 `results/<experiment>_<时间>_<commit>/`（一层，不再嵌套）：
 
 | 文件 | 内容 |
 |---|---|
