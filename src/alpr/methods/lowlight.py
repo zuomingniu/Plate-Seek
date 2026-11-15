@@ -185,7 +185,7 @@ def zero_dce(image, aux, weights: str | None = None, work_height: int | None = N
     from scripts/train_zero_dce.py (e.g. weights/zero_dce_zeroref.pth).
     work_height: rows of the copy the curve map is estimated on (then upsampled and applied
     at full resolution, Zero-DCE++'s speed trick); None = full resolution. The fine-tuned
-    models were trained with work_height 128."""
+    models were trained with work_height 64."""
     import torch
 
     from alpr import zero_dce as Z

@@ -21,13 +21,14 @@ Data (train split only; val split selects the epoch; test is never read here)
     crc32(plate_id) % 5): fold k is left out of training (evaluate it afterwards with
     run_experiment.py); no epoch selection, train for the epoch chosen in the main run.
 
-Every image is resized to --work-height rows (128) and the curve map is estimated and
-applied there; at test time lowlight.zero_dce(work_height=128) estimates the curve map at
-the same scale and applies it at full resolution. The OCR loss reads the plate box + 25%
-(the same view the evaluation gives the OCR), resized to 64x128.
+Scale: every crop is cached at --image-height rows (128); the curve map is estimated on a
+copy with --work-height rows (64), upsampled and applied to the 128-row image (losses are
+computed there). At test time lowlight.zero_dce(work_height=64) estimates the curve map the
+same way and applies it at full resolution. The OCR loss reads the plate box + 25% (the
+same view the evaluation gives the OCR), resized to the OCR's 64x128.
 
 Validation after every epoch (epoch 0 = the official weights): plate accuracy of the
-frozen OCR on own val + UC3M val night ("real") and on 120 UC3M val day plates darkened
+frozen OCR on own val + UC3M val night ("real") and on 80 UC3M val day plates darkened
 to exposure 0.3/0.1/0.03 ("synth"). best.pth = epoch with the highest mean of the two.
 Outputs in --run-dir: log.csv, epoch_NN.pth, best.pth, best.json, state.pt (for resuming).
 """
@@ -36,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pickle
 import shutil
 import time
@@ -80,7 +82,7 @@ def build_cache(path: Path, work_height: int, time_limit: float, t0: float) -> d
     own = D.load_manifest(root / "manifests" / "own_crops.csv")
     rng = np.random.default_rng(253)
     val_day = uc[(uc.split == "val") & (uc.artifact == "day")]
-    val_day = val_day.iloc[np.sort(rng.choice(len(val_day), 120, replace=False))]
+    val_day = val_day.iloc[np.sort(rng.choice(len(val_day), 80, replace=False))]
     jobs = ([(r, "own") for r in own[own.split.isin(["train", "val"])].itertuples()]
             + [(r, "uc3m_n") for r in uc[uc.artifact == "night"].itertuples()]  # all splits: CV folds
             + [(r, "synth") for r in uc[(uc.split == "train") & (uc.artifact == "day")].itertuples()]
@@ -124,7 +126,7 @@ def split_sets(cache: dict, cv_fold: int | None):
                       + [r for r in recs if r["kind"] == "uc3m_n" and fold_of(r["plate_id"]) != cv_fold])
         val_real = [r for r in recs if r["kind"] == "own" and r["split"] == "val"]
     synth = [r for r in recs if r["kind"] == "synth"]
-    return train_real, synth, val_real, cache["synth_val"]
+    return train_real, synth, val_real, cache["synth_val"][:240]  # 80 plates x 3 exposures
 
 
 def degrade_synth(rec: dict, rng: np.random.Generator) -> np.ndarray:
@@ -134,14 +136,14 @@ def degrade_synth(rec: dict, rng: np.random.Generator) -> np.ndarray:
 
 # ---------------------------------------------------------------- evaluation
 @torch.no_grad()
-def evaluate(net, ocr, recs: list[dict], enhance: bool = True, batch: int = 32) -> list[bool]:
+def evaluate(net, ocr, recs: list[dict], work_height: int, enhance: bool = True, batch: int = 32) -> list[bool]:
     hits = []
     for i in range(0, len(recs), batch):
         views = []
         for r in recs[i:i + batch]:
             x = Z.to_tensor(r["img"])
             if enhance:
-                x = Z.enhance(net, x[None])[0][0]
+                x = Z.enhance(net, x[None], work_height)[0][0]
             views.append(Z.ocr_input(x, r["box"]))
         for r, p in zip(recs[i:i + batch], Z.decode(ocr(torch.stack(views)))):
             pred, gt = M.visible_pair(p, r["text"], KEEP)
@@ -149,8 +151,9 @@ def evaluate(net, ocr, recs: list[dict], enhance: bool = True, batch: int = 32) 
     return hits
 
 
-def val_metrics(net, ocr, val_real, val_synth, enhance=True) -> dict:
-    hr, hs = evaluate(net, ocr, val_real, enhance), evaluate(net, ocr, val_synth, enhance)
+def val_metrics(net, ocr, val_real, val_synth, work_height, enhance=True) -> dict:
+    hr = evaluate(net, ocr, val_real, work_height, enhance)
+    hs = evaluate(net, ocr, val_synth, work_height, enhance)
     out = {"acc_real": float(np.mean(hr)) if hr else np.nan, "acc_synth": float(np.mean(hs))}
     for kind in sorted({r["kind"] for r in val_real + val_synth}):
         h = [x for x, r in zip(hr + hs, val_real + val_synth) if r["kind"] == kind]
@@ -164,25 +167,26 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--variant", choices=["zeroref", "ocr"], required=True)
     ap.add_argument("--run-dir", required=True)
-    ap.add_argument("--epochs", type=int, default=20)
+    ap.add_argument("--epochs", type=int, default=10)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--lr", type=float, default=1e-4)  # official
     ap.add_argument("--weight-decay", type=float, default=1e-4)  # official
     ap.add_argument("--grad-clip", type=float, default=0.1)  # official
     ap.add_argument("--lambda-ocr", type=float, default=1.0, help="weight of the OCR loss (variant ocr)")
-    ap.add_argument("--work-height", type=int, default=128)
+    ap.add_argument("--image-height", type=int, default=128, help="rows of the cached crops (losses)")
+    ap.add_argument("--work-height", type=int, default=64, help="rows the curve map is estimated at")
     ap.add_argument("--cv-fold", type=int, choices=range(5), help="leave this UC3M-LP night fold out")
-    ap.add_argument("--cache", default=None, help="default: <data root>/cache/zero_dce_h<work-height>.pkl")
+    ap.add_argument("--cache", default=None, help="default: <data root>/cache/zero_dce_h<image-height>.pkl")
     ap.add_argument("--time-limit", type=float, default=float("inf"), help="seconds per call; run again to resume")
     ap.add_argument("--threads", type=int, default=0, help="torch threads (0 = all cores)")
     ap.add_argument("--seed", type=int, default=253)
     args = ap.parse_args()
 
     t0 = time.time()
-    torch.set_num_threads(args.threads or max(1, __import__("os").cpu_count() or 1))
-    cache_path = Path(args.cache) if args.cache else D.data_root() / "cache" / f"zero_dce_h{args.work_height}.pkl"
+    torch.set_num_threads(args.threads or max(1, os.cpu_count() or 1))
+    cache_path = Path(args.cache) if args.cache else D.data_root() / "cache" / f"zero_dce_h{args.image_height}.pkl"
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    cache = build_cache(cache_path, args.work_height, args.time_limit, t0)
+    cache = build_cache(cache_path, args.image_height, args.time_limit, t0)
     if cache is None:
         return
     train_real, synth, val_real, val_synth = split_sets(cache, args.cv_fold)
@@ -205,8 +209,8 @@ def main() -> None:
         print(f"resumed at epoch {state['epoch'] + 1}, batch {state['pos'] // args.batch}")
     else:
         net.eval()
-        base = val_metrics(net, ocr, val_real, val_synth, enhance=False)
-        pre = val_metrics(net, ocr, val_real, val_synth)
+        base = val_metrics(net, ocr, val_real, val_synth, args.work_height, enhance=False)
+        pre = val_metrics(net, ocr, val_real, val_synth, args.work_height)
         pd.DataFrame([{"epoch": -1, "note": "no enhancement", **base},
                       {"epoch": 0, "note": "official weights", **pre}]).to_csv(log_path, index=False)
         torch.save({"net": net.state_dict()}, run / "epoch_00.pth")
@@ -239,7 +243,7 @@ def main() -> None:
                 img = rec["img"] if src == "r" else degrade_synth(
                     rec, np.random.default_rng([args.seed, e, state["pos"] + j]))
                 x = Z.to_tensor(img)[None]
-                enh, a = Z.enhance(net, x)
+                enh, a = Z.enhance(net, x, args.work_height)
                 parts.append(loss_fn(x, enh, a))
                 views.append(Z.ocr_input(enh[0], rec["box"]))
                 texts.append(rec["text"])
@@ -256,7 +260,7 @@ def main() -> None:
                 state["sums"][k] = state["sums"].get(k, 0.0) + float(v) * len(chunk)
             state["pos"] += len(chunk)
         net.eval()
-        vm = val_metrics(net, ocr, val_real, val_synth)
+        vm = val_metrics(net, ocr, val_real, val_synth, args.work_height)
         n = len(state["order"])
         row = {"epoch": e, "note": "", **{f"loss_{k}": v / n for k, v in state["sums"].items()}, **vm,
                "seconds": round(time.time() - t0)}
