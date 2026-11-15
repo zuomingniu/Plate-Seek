@@ -113,6 +113,7 @@ python scripts/demo.py --zero-dce
 - **存放**
   - 车牌号只存在 `labels_*.csv` 里。车辆用化名编号（如 `A012`），文件夹名不含日期和地点。
   - 原图、`labels_*.csv`、裁剪图只放共享 Google Drive（仅三人可见），**永远不进 GitHub**。仓库的 `.gitignore` 已经排除了 `data/`。
+  - Drive 文件夹是 Kyna 建的 `ucsd-ece253`（链接在 WhatsApp 群，**不要外传**，先读里面的「00 数据说明」）。结构和本地 `data/` 一致：`own/raw/<人>/`（每人一个文件夹）+ `own/labels_<人>.csv`；文件多时打包成 `own_<人>.zip`，解压到 `data/` 即可。只传处理过的车牌图和标注，不传手机原图和视频。
 - **原图何时删**：标注完成、裁剪图检查无误后，删除完整原图（本地和 Drive），只保留车牌裁剪图和标注。课程结束后全部删除。
 - **对外展示**：报告和幻灯片里展示的车牌至少遮住 3 位字符。实验用的数据不打码。
 - **开拍前**：确认这份规范已经发给 TA 并得到同意。
@@ -120,7 +121,7 @@ python scripts/demo.py --zero-dce
 ### 2.6 拍完当天：命名、删 EXIF、上传
 
 1. **拷照片**：把当天的照片从手机拷到电脑任意文件夹，例如 `data\own\incoming\today\`。
-2. **先同步 Drive**：把 Drive 上的 `own\raw\` 同步到本地 `data\own\raw\`，这样车辆编号能接着往下编。
+2. **先同步 Drive**：把 Drive 上自己的数据（`own/raw/<人>/` 和 `own/labels_<人>.csv`，或打包的 `own_<人>.zip`）放到本地 `data\own\`，这样车辆编号能接着往下编。
 3. **运行命名工具**（`A` 换成自己的字母：Alex `A`、Kyna `K`、Lexie `L`）：
 
    ```
@@ -138,19 +139,19 @@ python scripts/demo.py --zero-dce
    | `z` | 撤销上一张 |
    | `q` | 结束并保存 |
 
-   输出到 `data\own\raw\A_s01\`（第几次拍摄自动编号）：
+   输出到 `data\own\raw\A\`（每人一个文件夹，每次拍摄都放进去，车辆编号保证不重名）：
    - 照片按规则命名，例如 `A012_c.jpg`、`A012_l1.jpg`、`A012_l2.jpg`、`A012_lb1.jpg`，EXIF 已删除；
    - `capture_info.csv`：每张的曝光时间、ISO、光圈、手机型号。
 
    结束时会打印每类张数，并提醒哪辆车缺参考图。
-4. **检查**：打开输出文件夹看一眼，没问题就把整个 `A_s01` 文件夹上传到 Drive 的 `own/raw/`，然后删除 `incoming` 里的原始照片。
+4. **检查**：打开输出文件夹看一眼，没问题就把新照片上传到 Drive 的 `own/raw/A/`（或重新打包 `own_A.zip`），然后删除 `incoming` 里的原始照片。
 
 **文件名规则**：`<人><车号三位>_<类型><序号>.jpg`。人：`A` Alex、`K` Kyna、`L` Lexie；类型代号见 2.4；干净参考没有序号。工具会自动命名，不需要手改。
 
 ### 2.7 标注（每张约 10 秒）
 
 ```
-python scripts/annotate.py --folder data\own\raw\A_s01
+python scripts/annotate.py --folder data\own\raw\A
 ```
 
 每张照片三步：
@@ -256,9 +257,9 @@ python scripts/review_frames.py --who A
 | `s` | 丢弃整块车牌 |
 | `q` | 退出，进度保留 |
 
-- **保存位置**：确认后的帧存到 `data\own\raw\A_v01\`（如 `A151_l.png`、`A151_lb.png`），标注写进 `data\own\labels_A.csv`，角点是检测框。
+- **保存位置**：确认后的帧存到 `data\own\raw\A\`（如 `A151_l1.png`、`A151_lb1.png`），标注写进 `data\own\labels_A.csv`，角点是检测框。
 - **重复的车牌**：同一车牌号在不同视频里出现时，会归到同一个车辆编号；低光最多保留 2 帧（两帧都清楚时，用来扩大数据集），其他类型各保留 1 帧。
-- **之后**：上传 `A_v01` 文件夹和标注到 Drive，运行 `prepare_own.py`（2.8），然后删除视频和 `candidates` 文件夹。
+- **之后**：把 `data\own\raw\A\` 和 `labels_A.csv` 同步到 Drive，运行 `prepare_own.py`（2.8），然后删除视频和 `candidates` 文件夹。
 
 ---
 
@@ -272,7 +273,7 @@ data/
   raw/                       解出来的数据集原文件
   uc3m_crops/  openalpr_crops/  own_crops/    车牌裁剪图
   manifests/   uc3m_crops.csv  openalpr_crops.csv  own_crops.csv   ← 实验只读这些表
-  own/raw/<W>_sNN/           自采原图（来自 Drive）
+  own/raw/<W>/               自采车牌图，每人一个文件夹 A / K / L（来自 Drive）
   own/labels_<W>.csv         自采标注（来自 Drive）
 ```
 

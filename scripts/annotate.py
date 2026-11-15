@@ -1,6 +1,6 @@
 """Label our own photos: 4 plate corners + plate text (runs locally, no account needed).
 
-    python scripts/annotate.py --folder data/own/raw/A_s01
+    python scripts/annotate.py --folder data/own/raw/A
 
 Photos must be named by scripts/name_photos.py (A012_c.jpg, A012_l1.jpg, ...), so
 the vehicle id and the photo type come from the file name. Per photo:
@@ -57,7 +57,7 @@ def click(window, image, n, hint):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--folder", required=True, help="one session folder, e.g. data/own/raw/A_s01")
+    ap.add_argument("--folder", required=True, help="your photo folder, e.g. data/own/raw/A (already labelled photos are skipped)")
     ap.add_argument("--csv", help="default: data/own/labels_<W>.csv next to raw/")
     args = ap.parse_args()
 
