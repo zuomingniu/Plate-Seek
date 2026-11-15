@@ -9,4 +9,6 @@
 | `zero_dce_ocr.pth` | 同上 | `--variant ocr --lambda-ocr 1`（第 4 轮） |
 | `zero_dce_ocr10.pth` | 同上 | `--variant ocr --lambda-ocr 10 --epochs 6`（第 6 轮） |
 
-三个微调权重各 52 KB，在 Drive 的 `weights/` 里；训练日志在 `results/zero_dce_training/`。
+| `final_zero_dce_{zeroref,ocr,ocr10}.pth` | 同上（`configs/final_lowlight.yaml`） | 同样的轮数，但加 `--no-uc3m-night` 重新训练（只用自采 train + 合成），这样 UC3M-LP 全部 343 块夜间车牌都可以当测试集 |
+
+微调权重各 52 KB，在 Drive 的 `weights/` 里；训练日志在 `results/zero_dce_training/`。
