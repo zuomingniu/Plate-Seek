@@ -144,7 +144,8 @@ def noise_aware_clahe(image, aux, strength: float = 1.0, c0: float = 3.0, k: flo
 # ---------------------------------------------------------------- blind / adaptive
 @register("lowlight.auto")
 def auto(image, aux, target: float = 0.45, gamma_min: float = 0.3, sigma_on: float = 3.0,
-         strength: float = 1.0, contrast_on: float = 0.18, c0: float = 3.0, k: float = 0.2, tile: int = 8, **_):
+         strength: float = 1.0, contrast_on: float = 0.18, c0: float = 3.0, k: float = 0.2, tile: int = 8,
+         brighten: str = "gamma", weights: str | None = None, work_height: int | None = 64, **_):
     """Decide per image which steps are needed, from three measurements of the input:
 
         sigma_hat  noise std (Haar MAD, 8-bit L units)  -> GAT + NLM denoising if > sigma_on
@@ -155,6 +156,10 @@ def auto(image, aux, target: float = 0.45, gamma_min: float = 0.3, sigma_on: flo
 
     A well-exposed, clean plate passes through unchanged. Tune the three
     thresholds on the TRAIN split, then compare with the fixed methods on val.
+
+    brighten: "gamma" (above) or "zero_dce": a dark image (mean_lum < target) is brightened
+    by Zero-DCE++ (`weights`, `work_height` as in lowlight.zero_dce) instead of the gamma
+    curve; the learned curve is then only used where the measurements say it is needed.
     """
     L = cv2.cvtColor(image, cv2.COLOR_RGB2LAB)[..., 0].astype(np.float32)
     sigma_hat, mean_lum = mad_sigma(L), float(L.mean() / 255.0)
@@ -163,7 +168,10 @@ def auto(image, aux, target: float = 0.45, gamma_min: float = 0.3, sigma_on: flo
     if denoise:
         out = gat_nlm_denoise(out, strength)[0]
     g = 1.0
-    if mean_lum < float(target):
+    dark = mean_lum < float(target)
+    if dark and brighten == "zero_dce":
+        out = zero_dce(out, aux, weights=weights, work_height=work_height)
+    elif dark:
         g = float(np.clip(np.log(target) / np.log(max(mean_lum, 1e-3)), gamma_min, 1.0))
         out = gamma(out, aux, gamma=g)
     contrast = float(cv2.cvtColor(out, cv2.COLOR_RGB2LAB)[..., 0].std() / 255.0)
@@ -171,7 +179,7 @@ def auto(image, aux, target: float = 0.45, gamma_min: float = 0.3, sigma_on: flo
     if use_clahe:
         out = clahe(out, aux, clip_limit=float(c0) / (1.0 + float(k) * sigma_hat), tile=tile)
     aux.update(sigma_hat=sigma_hat, mean_lum=mean_lum, contrast=contrast, gamma_used=g,
-               denoised=denoise, clahe_used=use_clahe, unchanged=not (denoise or g < 1.0 or use_clahe))
+               brightened=dark, denoised=denoise, clahe_used=use_clahe, unchanged=not (denoise or dark or use_clahe))
     return out
 
 
