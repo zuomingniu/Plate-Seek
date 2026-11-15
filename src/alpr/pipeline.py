@@ -146,6 +146,22 @@ def load_dataset(cfg: dict) -> pd.DataFrame:
     return df
 
 
+def ocr_view(image: np.ndarray, corners, margin) -> np.ndarray:
+    """What the OCR reads: the plate box + `margin` x plate size per side, when the
+    plate corners are known and the method kept the image geometry. Crops are stored
+    with wide margins (context for the methods); this keeps the plate the same size
+    in the 128x64 OCR input for every dataset."""
+    if margin is None or corners is None:
+        return image
+    c = np.asarray(corners, np.float32)
+    (x0, y0), (x1, y1) = c.min(0), c.max(0)
+    mx, my = (x1 - x0) * float(margin), (y1 - y0) * float(margin)
+    H, W = image.shape[:2]
+    a, b = int(max(0, x0 - mx)), int(max(0, y0 - my))
+    e, f = int(min(W, np.ceil(x1 + mx))), int(min(H, np.ceil(y1 + my)))
+    return image[b:f, a:e] if e - a >= 8 and f - b >= 4 else image
+
+
 # ------------------------------------------------------------------ main loop
 def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None, progress: bool = True) -> pd.DataFrame:
     seed = int(cfg.get("seed", 253))
@@ -193,7 +209,9 @@ def run_experiment(cfg: dict, recognizer: Recognizer | None = None, samples=None
                                # what an adaptive method measured / decided, e.g. aux_gamma_used
                                **{f"aux_{k}": v for k, v in aux.items()
                                   if k not in ("source", "failed") and isinstance(v, (bool, int, float, np.number))}})
-            preds = recognizer(outputs)
+            margin = cfg.get("ocr_crop_margin", 0.25)
+            views = [ocr_view(o, side.get("corners"), margin) if o.shape == degraded.shape else o for o in outputs]
+            preds = recognizer(views)
             for (mname, _), out, ms, raw, extra in zip(methods.items(), outputs, times, preds, extras):
                 pred, gt = M.visible_pair(raw, s.plate_text, keep)
                 row = {

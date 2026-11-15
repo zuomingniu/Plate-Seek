@@ -17,7 +17,7 @@ it stopped (also usable in chunks with --time-limit):
                 lb   low light + blur           a clearly blurred frontal frame
                 lp   low light + perspective    the most oblique sharp frame
                 lbp  low light + blur + persp.  a clearly blurred oblique frame
-              and save plate crops (box + 50% margin, PNG); no full frames are kept.
+              and save plate crops (box + one plate width/height on each side, PNG); no full frames are kept.
 
 Sharp/blurred is relative to the sharpest frames of the SAME plate and view;
 frontal/oblique compares the box width/height with the plate's most frontal view.
@@ -216,7 +216,7 @@ def pick(t: pd.DataFrame, args) -> list[tuple[str, int, dict]]:
     return chosen
 
 
-def save(video: Path, out: Path, picks: list[dict], deadline: float) -> None:
+def save(video: Path, out: Path, picks: list[dict], deadline: float, margin: float = 1.0) -> None:
     todo = [p for p in picks if not (out / p["file"]).exists()]
     by_frame: dict[int, list] = {}
     for p in todo:
@@ -227,7 +227,7 @@ def save(video: Path, out: Path, picks: list[dict], deadline: float) -> None:
         H, W = frame.shape[:2]
         for p in by_frame[idx]:
             x1, y1, x2, y2 = int(p["x1"]), int(p["y1"]), int(p["x2"]), int(p["y2"])
-            mx, my = (x2 - x1) // 2, (y2 - y1) // 2
+            mx, my = int((x2 - x1) * margin), int((y2 - y1) * margin)
             cx0, cy0, cx1, cy1 = max(0, x1 - mx), max(0, y1 - my), min(W, x2 + mx), min(H, y2 + my)
             tmp = out / ("_" + p["file"])
             D.imwrite_rgb(tmp, cv2.cvtColor(frame[cy0:cy1, cx0:cx1], cv2.COLOR_BGR2RGB))
@@ -252,6 +252,7 @@ def main() -> None:
     ap.add_argument("--blur-target", type=float, default=0.3, help="preferred blur level for lb / lbp")
     ap.add_argument("--frontal", type=float, default=0.85, help="frontal if box aspect >= this x the most frontal view")
     ap.add_argument("--oblique", type=float, default=0.75, help="oblique if box aspect <= this x the most frontal view")
+    ap.add_argument("--margin", type=float, default=1.0, help="saved crop = plate box + this x plate width/height on each side")
     ap.add_argument("--time-limit", type=float, default=0, help="stop after this many seconds (0 = no limit); rerun to continue")
     ap.add_argument("--repick", action="store_true", help="redo pass 3 only (e.g. after changing thresholds)")
     args = ap.parse_args()
@@ -292,13 +293,13 @@ def main() -> None:
             if args.repick:
                 for old in out.glob("t*.png"):
                     old.unlink()
-            save(video, out, picks, deadline)
+            save(video, out, picks, deadline, args.margin)
         except OutOfTime:
             print(f"time limit reached in {video.name}; run the same command again to continue")
             return
         cols = ["video", "track", "code", "rank", "file", "frame", "sharp_rel", "aspect_rel", "plate_width", "corners"]
         for p in picks:  # box inside the saved crop
-            mx, my = (p["x2"] - p["x1"]) // 2, (p["y2"] - p["y1"]) // 2
+            mx, my = int((p["x2"] - p["x1"]) * args.margin), int((p["y2"] - p["y1"]) * args.margin)
             x0, y0 = min(mx, p["x1"]), min(my, p["y1"])
             p["corners"] = f"{x0} {y0} {x0 + p['x2'] - p['x1']} {y0} {x0 + p['x2'] - p['x1']} {y0 + p['y2'] - p['y1']} {x0} {y0 + p['y2'] - p['y1']}"
         df = pd.DataFrame(picks, columns=cols + ["x1", "y1", "x2", "y2"])[cols]

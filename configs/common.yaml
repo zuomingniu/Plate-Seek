@@ -18,6 +18,9 @@ ocr:                         # frozen recognizer (fixed after the sanity check)
   model: cct-s-v2-global-model
   device: cpu
 
+ocr_crop_margin: 0.25        # OCR reads plate box + 25% per side (crops may be stored wider); null = whole image
+                             # (skipped for a method that changes the image size, e.g. rectification)
+
 text:
   keep: "[A-Z0-9]"           # scored characters; '*' (masked in UC3M-LP) is skipped automatically
 

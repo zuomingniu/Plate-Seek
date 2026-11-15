@@ -8,8 +8,8 @@ the saved files are untouched), labelled with their type. Keys:
     Enter     accept -> type the plate text in the terminal
               (empty text = this plate is unreadable and is dropped)
     s         drop the whole plate      q   stop (progress is kept)
-Low light is offered up to 3 times (#1 = sharpest by the measure); the first one
-you do not drop is kept. Accepted frames go to data/own/raw/<W>_v01/ as A151_l.png,
+Low light is offered up to 3 times (#1 = sharpest by the measure); the first two
+you do not drop are kept (more training data); every other type keeps one. Accepted frames go to data/own/raw/<W>_v01/ as A151_l.png,
 A151_lb.png, ... and into data/own/labels_<W>.csv; then run scripts/prepare_own.py.
 The same plate text seen in another video/track gets the same vehicle id, and
 each vehicle keeps at most one frame per type.
@@ -61,11 +61,14 @@ def main() -> None:
     done_path = cand_root / "reviewed.txt"  # "<video>/<track>" already handled
     done = set(done_path.read_text(encoding="utf-8").split()) if done_path.exists() else set()
 
-    vehicle_of, have = {}, set()  # plate text -> vehicle id; (vehicle, code) already stored
+    vehicle_of, have = {}, {}  # plate text -> vehicle id; (vehicle, code) -> frames stored
+    limit = {"l": 2}  # up to 2 low-light frames per vehicle, 1 of every other type
     if labels_path.exists():
         lab = pd.read_csv(labels_path, dtype=str, keep_default_na=False)
         vehicle_of = dict(zip(lab["plate_text"], lab["plate_id"]))
-        have = {(v, Path(p).stem.split("_", 1)[1].rstrip("0123456789")) for v, p in zip(lab["plate_id"], lab["path"])}
+        for v, p in zip(lab["plate_id"], lab["path"]):
+            key = (v, Path(p).stem.split("_", 1)[1].rstrip("0123456789"))
+            have[key] = have.get(key, 0) + 1
     raw = own / "raw"
     numbers = [int(v[1:]) for v in vehicle_of.values() if v[:1] == args.who and v[1:].isdigit()]
     numbers += [int(p.stem[1:4]) for p in raw.rglob(f"{args.who}[0-9][0-9][0-9]_*") if p.stem[1:4].isdigit()]
@@ -117,14 +120,15 @@ def main() -> None:
                 next_no += 1
             vid = vehicle_of[text]
             for i, r in g.iterrows():
-                if i in dropped or (vid, r["code"]) in have:
+                n_have = have.get((vid, r["code"]), 0)
+                if i in dropped or n_have >= limit.get(r["code"], 1):
                     continue
-                name = f"{vid}_{r['code']}.png"
+                name = f"{vid}_{r['code']}{n_have + 1}.png"
                 out_dir.mkdir(parents=True, exist_ok=True)
                 (out_dir / name).write_bytes((folder / r["file"]).read_bytes())
-                have.add((vid, r["code"]))
+                have[(vid, r["code"])] = n_have + 1
                 writer.writerow({
-                    "image_id": f"own_{vid}_{r['code']}",
+                    "image_id": f"own_{Path(name).stem}",
                     "path": D.rel_to_data(out_dir / name),
                     "plate_text": text,
                     "plate_id": vid,
