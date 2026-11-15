@@ -1,0 +1,46 @@
+# Alex. Parameter search for the classical low-light methods, on the TRAIN split only.
+# Run three times (real night, real day, synthetic) and pick, for each method family, the
+# setting with the best mean accuracy over the three (scripts/pick_lowlight_params.py).
+# UC3M-LP night plates are NOT used here, so every one of them stays unseen for the final test.
+#   python scripts/run_experiment.py --config configs/tune_lowlight.yaml --run-dir results/tune_night \
+#       --set "dataset.manifest=[manifests/own_crops.csv]" dataset.artifacts=null degradation=null
+#   python scripts/run_experiment.py --config configs/tune_lowlight.yaml --run-dir results/tune_day --limit 150 --set degradation=null
+#   python scripts/run_experiment.py --config configs/tune_lowlight.yaml --run-dir results/tune_synth --limit 60
+#   python scripts/pick_lowlight_params.py results/tune_night results/tune_day results/tune_synth
+# (add --time-limit 150 to run in pieces)
+extends: common.yaml            # not lowlight.yaml: its methods would be merged in
+experiment: tune_lowlight
+dataset:
+  split: train
+degradation:                    # = lowlight.yaml
+  - name: low_light
+    params:
+      exposure: [1.0, 0.3, 0.1, 0.03]
+      full_well: 1000
+      read_noise: 0.002
+methods:
+  none: []
+  gamma_35: [{name: lowlight.gamma, params: {gamma: 0.35}}]
+  gamma_45: [{name: lowlight.gamma, params: {gamma: 0.45}}]
+  gamma_60: [{name: lowlight.gamma, params: {gamma: 0.6}}]
+  clahe_15: [{name: lowlight.clahe, params: {clip_limit: 1.5}}]
+  clahe_20: [{name: lowlight.clahe, params: {clip_limit: 2.0}}]
+  clahe_30: [{name: lowlight.clahe, params: {clip_limit: 3.0}}]
+  nac_c2_k1: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]
+  nac_c2_k3: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.3}}]
+  nac_c3_k1: [{name: lowlight.noise_aware_clahe, params: {c0: 3.0, k: 0.1}}]
+  nac_c3_k3: [{name: lowlight.noise_aware_clahe, params: {c0: 3.0, k: 0.3}}]
+  nac_c4_k1: [{name: lowlight.noise_aware_clahe, params: {c0: 4.0, k: 0.1}}]
+  nac_c4_k3: [{name: lowlight.noise_aware_clahe, params: {c0: 4.0, k: 0.3}}]
+  auto_t35_c12: [{name: lowlight.auto, params: {target: 0.35, contrast_on: 0.12}}]
+  auto_t35_c18: [{name: lowlight.auto, params: {target: 0.35, contrast_on: 0.18}}]
+  auto_t35_c25: [{name: lowlight.auto, params: {target: 0.35, contrast_on: 0.25}}]
+  auto_t45_c12: [{name: lowlight.auto, params: {target: 0.45, contrast_on: 0.12}}]
+  auto_t45_c18: [{name: lowlight.auto, params: {target: 0.45, contrast_on: 0.18}}]
+  auto_t45_c25: [{name: lowlight.auto, params: {target: 0.45, contrast_on: 0.25}}]
+  auto_t55_c12: [{name: lowlight.auto, params: {target: 0.55, contrast_on: 0.12}}]
+  auto_t55_c18: [{name: lowlight.auto, params: {target: 0.55, contrast_on: 0.18}}]
+  auto_t55_c25: [{name: lowlight.auto, params: {target: 0.55, contrast_on: 0.25}}]
+  autodce_t25: [{name: lowlight.auto, params: {target: 0.25, brighten: zero_dce}}]
+  autodce_t35: [{name: lowlight.auto, params: {target: 0.35, brighten: zero_dce}}]
+  autodce_t45: [{name: lowlight.auto, params: {target: 0.45, brighten: zero_dce}}]

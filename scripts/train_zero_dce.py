@@ -20,6 +20,8 @@ Data (train split only; val split selects the epoch; test is never read here)
     --cv-fold k: 5-fold cross-validation over ALL UC3M-LP night plates (fold =
     crc32(plate_id) % 5): fold k is left out of training (evaluate it afterwards with
     run_experiment.py); no epoch selection, train for the epoch chosen in the main run.
+    --no-uc3m-night: train on own + synthetic only, so all 343 UC3M-LP night plates can be
+    used as test data (what our final models do); no epoch selection either.
 
 Scale: every crop is cached at --image-height rows (128); the curve map is estimated on a
 copy with --work-height rows (64), upsampled and applied to the 128-row image (losses are
@@ -116,9 +118,12 @@ def fold_of(plate_id: str) -> int:
     return zlib.crc32(plate_id.encode()) % 5
 
 
-def split_sets(cache: dict, cv_fold: int | None):
+def split_sets(cache: dict, cv_fold: int | None, no_uc3m_night: bool = False):
     recs = cache["recs"]
-    if cv_fold is None:
+    if no_uc3m_night:  # final models: every UC3M-LP night plate stays unseen
+        train_real = [r for r in recs if r["kind"] == "own" and r["split"] == "train"]
+        val_real = [r for r in recs if r["kind"] == "own" and r["split"] == "val"]
+    elif cv_fold is None:
         train_real = [r for r in recs if r["kind"] in ("own", "uc3m_n") and r["split"] == "train"]
         val_real = [r for r in recs if r["kind"] in ("own", "uc3m_n") and r["split"] == "val"]
     else:
@@ -176,6 +181,8 @@ def main() -> None:
     ap.add_argument("--image-height", type=int, default=128, help="rows of the cached crops (losses)")
     ap.add_argument("--work-height", type=int, default=64, help="rows the curve map is estimated at")
     ap.add_argument("--cv-fold", type=int, choices=range(5), help="leave this UC3M-LP night fold out")
+    ap.add_argument("--no-uc3m-night", action="store_true",
+                    help="train without any UC3M-LP night plate (own + synthetic only); no epoch selection")
     ap.add_argument("--cache", default=None, help="default: <data root>/cache/zero_dce_h<image-height>.pkl")
     ap.add_argument("--time-limit", type=float, default=float("inf"), help="seconds per call; run again to resume")
     ap.add_argument("--threads", type=int, default=0, help="torch threads (0 = all cores)")
@@ -189,7 +196,7 @@ def main() -> None:
     cache = build_cache(cache_path, args.image_height, args.time_limit, t0)
     if cache is None:
         return
-    train_real, synth, val_real, val_synth = split_sets(cache, args.cv_fold)
+    train_real, synth, val_real, val_synth = split_sets(cache, args.cv_fold, args.no_uc3m_night)
     run = Path(args.run_dir)
     run = run if run.is_absolute() else D.repo_root() / run
     run.mkdir(parents=True, exist_ok=True)
@@ -273,7 +280,8 @@ def main() -> None:
 
     log = pd.read_csv(log_path)
     trained = log[log.epoch >= 0]
-    best = int(trained.epoch.iloc[-1]) if args.cv_fold is not None else int(trained.loc[trained.score.idxmax(), "epoch"])
+    fixed = args.cv_fold is not None or args.no_uc3m_night  # epochs chosen in the main run
+    best = int(trained.epoch.iloc[-1]) if fixed else int(trained.loc[trained.score.idxmax(), "epoch"])
     shutil.copy(run / f"epoch_{best:02d}.pth", run / "best.pth")
     info = {"best_epoch": best, **{k: v for k, v in trained[trained.epoch == best].iloc[0].items()
                                    if isinstance(v, (int, float))}}
