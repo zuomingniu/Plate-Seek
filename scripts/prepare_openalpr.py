@@ -66,6 +66,9 @@ def main() -> None:
                     "corners": D.format_corners(box),
                 }
             )
+    if not rows:
+        raise SystemExit(f"No labelled images found under {root}; manifest left unchanged. "
+                         "Run python scripts/setup.py openalpr (downloads the benchmark first).")
     manifests = out.parent / "manifests"
     manifests.mkdir(parents=True, exist_ok=True)
     df = pd.DataFrame(rows)

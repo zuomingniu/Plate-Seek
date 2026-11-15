@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import importlib.util
 import itertools
+import os
 from pathlib import Path
 
 import numpy as np
@@ -26,6 +27,9 @@ import torch.nn.functional as F
 from alpr.data import repo_root
 
 REPO = "third_party/Zero-DCE_extension/Zero-DCE++"
+# oneDNN's depthwise convolutions were ~3x slower than PyTorch's own kernels on our CPUs
+# (Zero-DCE++ is all depthwise-separable convs). ALPR_MKLDNN=1 turns oneDNN back on.
+torch.backends.mkldnn.enabled = os.environ.get("ALPR_MKLDNN", "0") == "1"
 ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_"
 PAD = ALPHABET.index("_")
 SLOTS = 10
