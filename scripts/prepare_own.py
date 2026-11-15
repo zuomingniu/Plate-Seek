@@ -3,7 +3,7 @@
     python scripts/prepare_own.py
 
 Reads every data/own/labels_*.csv (full photos + 4 corners + text), crops each
-plate with a margin at native resolution, keeps the corners relative to the crop,
+plate with a wide margin (default one plate size per side) at native resolution, keeps the corners relative to the crop,
 adds exposure time / ISO from capture_info.csv, and assigns train/val/test PER
 VEHICLE (default 60/20/20, fixed seed), so all photos of one car land in the same
 split. Writes data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
@@ -22,7 +22,8 @@ from alpr import data as D
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--labels", nargs="*", help="default: all data/own/labels_*.csv")
-    ap.add_argument("--margin", type=float, default=0.25, help="crop margin as a fraction of plate size")
+    ap.add_argument("--margin", type=float, default=1.0,
+                    help="crop margin as a fraction of plate size (wide; the pipeline crops to box + 25%% before the OCR)")
     ap.add_argument("--split", nargs=3, type=float, default=[0.6, 0.2, 0.2], metavar=("TRAIN", "VAL", "TEST"))
     ap.add_argument("--seed", type=int, default=253)
     args = ap.parse_args()

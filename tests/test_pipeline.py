@@ -28,3 +28,15 @@ def test_all_configs_load_and_run(samples):
         assert set(table["method"]) == set(cfg["methods"])
         # ConstantOCR is right only for the first sample
         assert abs(df["exact"].mean() - 1 / 3) < 1e-9
+
+
+def test_ocr_view_crops_wide_images():
+    import numpy as np
+
+    from alpr.pipeline import ocr_view
+
+    img = np.zeros((300, 600, 3), np.uint8)
+    corners = np.array([[200, 100], [400, 100], [400, 200], [200, 200]], np.float32)
+    v = ocr_view(img, corners, 0.25)
+    assert v.shape[:2] == (150, 300)  # 100 + 2*25, 200 + 2*50
+    assert ocr_view(img, None, 0.25) is img and ocr_view(img, corners, None) is img
