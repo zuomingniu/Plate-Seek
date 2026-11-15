@@ -1,0 +1,12 @@
+# Alex. v2 = v1 (final_lowlight.yaml) + confidence-based selection. Iterated on val ONLY;
+# the test data is run once more after v2 is locked (reported as the second locked version).
+# A selector keeps, per image, the candidate whose OCR output is most confident (mean or min
+# of the per-slot probabilities); it never sees the true text. Selectors are computed from
+# the candidates' rows (conf_mean / conf_min columns), so trying another one needs no re-run.
+extends: final_lowlight.yaml
+experiment: lowlight_v2
+select:
+  select_all: {from: null, score: mean}           # every method above
+  select_all_min: {from: null, score: min}
+  select_classic: {from: [none, gamma, clahe, noise_aware_clahe, nac_denoise_after, auto], score: mean}
+  select_small: {from: [none, noise_aware_clahe, auto, zero_dce], score: mean}

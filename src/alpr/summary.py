@@ -71,6 +71,12 @@ def report(df: pd.DataFrame, cfg: dict, out, by_extra=("source", "artifact")) ->
         used.to_csv(out / "decisions.csv")
         print("\nadaptive decisions (share of images):")
         print(used.to_string(float_format=lambda x: f"{x:.2f}"))
+    if "selected" in df and df["selected"].notna().any():  # which candidate a selector kept
+        sel = df.dropna(subset=["selected"])
+        share = pd.crosstab([sel["method"], sel["condition"]], sel["selected"], normalize="index")
+        share.to_csv(out / "selected.csv")
+        print("\nselected candidate (share of images):")
+        print(share.to_string(float_format=lambda x: f"{x:.2f}"))
     if "none" in set(df["method"]) and df["method"].nunique() > 1:
         tests = compare_to_baseline(df, "none", by=("condition", *groups))
         tests.to_csv(out / "tests_vs_none.csv", index=False)

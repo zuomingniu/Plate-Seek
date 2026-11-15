@@ -22,7 +22,7 @@
 ## 2. 数据怎么用（防泄漏）
 
 - **train**：训练 Zero-DCE++、搜索传统方法参数（`configs/tune_lowlight.yaml`，自采 train 270 张 + UC3M 白天 train 150 张 + UC3M 白天 train 60 张 × 4 档合成曝光）。
-- **val**：选 Zero-DCE++ 的轮数，和开发期的对比（`configs/lowlight_compare.yaml`、`real_lowlight_compare.yaml`）。
+- **val**：选 Zero-DCE++ 的轮数，和开发期的对比（`configs/final_lowlight.yaml` 加 `--split val`）。
 - **test**：参数锁定后只跑一次（`configs/final_lowlight.yaml`）。
 - **UC3M-LP 夜间 343 块全部当测试**：最终的 Zero-DCE++ 用 `--no-uc3m-night` 重训（只用自采 train + 合成），传统方法调参也没用 UC3M 夜间，所以 343 块都没被训练或调参用过。这代替了原计划的 5 折交叉验证（交叉验证要为每个学习方法训练 5 次，在 CPU 上约 6 小时，结论不会变）。其中 57 块在开发期的 val 对比里看过。
 - 自采数据按车辆划分，test 的 92 张（46 辆车）和 train/val 没有同一辆车；OpenALPR 改成按车牌划分后 val/test 也没有重叠。
@@ -83,7 +83,7 @@ val 上的 OCR 整牌准确率（真实 = 自采 val + UC3M 夜间 val，154 张
 python scripts/train_zero_dce.py --variant zeroref --run-dir runs/zdce_zeroref
 python scripts/train_zero_dce.py --variant ocr --lambda-ocr 1 --run-dir runs/zdce_ocr
 python scripts/train_zero_dce.py --variant ocr --lambda-ocr 10 --epochs 6 --run-dir runs/zdce_ocr10
-# 最终权重：同样的轮数（1 / 4 / 6），加 --no-uc3m-night，把 best.pth 复制成 weights/final_zero_dce_*.pth
+# 最终权重：同样的轮数（1 / 4 / 6），加 --no-uc3m-night，把 best.pth 复制成 weights/zero_dce_*.pth
 # 调参（train）
 python scripts/run_experiment.py --config configs/tune_lowlight.yaml ...   # 三条命令见配置文件开头
 python scripts/pick_lowlight_params.py results/tune_night results/tune_day results/tune_synth

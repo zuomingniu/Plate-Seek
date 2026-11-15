@@ -16,7 +16,4 @@ methods:
   noise_aware_clahe: [{name: lowlight.noise_aware_clahe, params: {strength: 1.0, c0: 3.0, k: 0.2}}]
   nac_denoise_after: [{name: lowlight.noise_aware_clahe, params: {order: after}}]   # ablation
   auto: [{name: lowlight.auto}]          # decides per image; thresholds tuned on --split train
-  # learned (needs torch + python scripts/setup.py zerodce; fine-tuned weights: scripts/train_zero_dce.py)
-  # zero_dce: [{name: lowlight.zero_dce}]                                                   # official weights
-  # zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]
-  # zero_dce_ocr: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_ocr.pth, work_height: 64}}]
+  # learned methods (Zero-DCE++, needs torch): see configs/final_lowlight.yaml
