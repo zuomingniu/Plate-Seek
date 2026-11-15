@@ -23,9 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = Path(os.environ.get("ALPR_DATA_ROOT", ROOT / "data")) / "raw"  # same rule as alpr.data.data_root
 SCRIPTS = ROOT / "scripts"
 
-REPOS = {  # name -> (github owner/repo, branch, destination, sub-paths to keep)
+REPOS = {  # name -> (github owner/repo, branch, destination, sub-paths to keep, sub-paths to skip)
     "openalpr": ("openalpr/benchmarks", "master", RAW / "openalpr-benchmarks", ("endtoend/",)),
-    "zerodce": ("Li-Chongyi/Zero-DCE_extension", "main", ROOT / "third_party" / "Zero-DCE_extension", ("Zero-DCE++/",)),
+    "zerodce": ("Li-Chongyi/Zero-DCE_extension", "main", ROOT / "third_party" / "Zero-DCE_extension", ("Zero-DCE++/",), ("Zero-DCE++/data/",)),  # data/ = 100 MB of sample images
 }
 
 
@@ -36,9 +36,10 @@ def rel(p: Path) -> str:
         return str(p)
 
 
-def fetch_github(repo: str, branch: str, dest: Path, keep: tuple[str, ...] = ()) -> None:
+def fetch_github(repo: str, branch: str, dest: Path, keep: tuple[str, ...] = (), skip: tuple[str, ...] = ()) -> None:
     """Download a GitHub branch as a zip and extract it into `dest`.
-    keep: only extract these top-level paths of the repo (e.g. "endtoend/"); empty = all."""
+    keep: only extract these top-level paths of the repo (e.g. "endtoend/"); empty = all.
+    skip: leave out these paths (and __pycache__)."""
     done = dest / ".download_complete"
     if done.exists():
         print(f"[skip] {rel(dest)} already downloaded")
@@ -54,7 +55,7 @@ def fetch_github(repo: str, branch: str, dest: Path, keep: tuple[str, ...] = ())
     with zipfile.ZipFile(buf) as zf:
         for info in zf.infolist():
             top, _, path = info.filename.partition("/")  # strip "<repo>-<branch>/"
-            if not path or info.is_dir() or (keep and not path.startswith(keep)):
+            if not path or info.is_dir() or (keep and not path.startswith(keep)) or (skip and path.startswith(skip)) or "__pycache__/" in path:
                 continue
             target = dest / path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -103,7 +104,7 @@ def cmd_check() -> None:
         n = sum(1 for _ in open(p, encoding="utf-8")) - 1 if p.exists() else 0
         print(f"  {'[ok]     ' if p.exists() else '[missing]'} data/manifests/{name:<22}{n} rows" if p.exists()
               else f"  [missing] data/manifests/{name}")
-    for name, (_, _, dest, _) in REPOS.items():
+    for name, (_, _, dest, *_) in REPOS.items():
         if name != "openalpr":
             print(f"  {'[ok]     ' if dest.exists() else '[missing]'} {rel(dest)}")
 

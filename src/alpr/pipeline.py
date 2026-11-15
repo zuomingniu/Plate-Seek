@@ -250,15 +250,22 @@ def git_info() -> dict:
     return {"commit": _git("rev-parse", "--short", "HEAD") or "nogit", "dirty": bool(_git("status", "--porcelain"))}
 
 
-def save_results(df: pd.DataFrame, cfg: dict, results_dir: str | Path | None = None) -> Path:
-    import cv2
-    import yaml
-
+def new_run_dir(cfg: dict, results_dir: str | Path | None = None) -> Path:
+    """results/<experiment>/<timestamp>_<commit>[-dirty]"""
     git = git_info()
     root = Path(results_dir or cfg.get("results_dir", "results"))
     root = root if root.is_absolute() else D.repo_root() / root
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    out = root / cfg.get("experiment", "run") / f"{stamp}_{git['commit']}{'-dirty' if git['dirty'] else ''}"
+    return root / cfg.get("experiment", "run") / f"{stamp}_{git['commit']}{'-dirty' if git['dirty'] else ''}"
+
+
+def save_results(df: pd.DataFrame, cfg: dict, results_dir: str | Path | None = None, out: Path | None = None) -> Path:
+    import cv2
+    import yaml
+
+    git = git_info()
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = Path(out) if out else new_run_dir(cfg, results_dir)
     out.mkdir(parents=True, exist_ok=True)
     df.to_csv(out / "results.csv", index=False)
     (out / "config_resolved.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")

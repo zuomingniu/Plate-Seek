@@ -9,8 +9,8 @@
     lowlight.auto               the same building blocks, but the method decides per image
                                 whether each one is needed (blind setting: it is never
                                 told whether the image is dark or noisy)
-    lowlight.zero_dce           Zero-DCE++ (official network + weights). Fine-tuned
-                                weights: pass `weights:` in the config.
+    lowlight.zero_dce           Zero-DCE++ (official network). Pretrained or fine-tuned
+                                weights (scripts/train_zero_dce.py): `weights:` in the config.
 
 Adaptive methods write what they measured/decided into aux; the pipeline saves
 scalar aux values as aux_<name> columns in results.csv.
@@ -176,52 +176,24 @@ def auto(image, aux, target: float = 0.45, gamma_min: float = 0.3, sigma_on: flo
 
 
 # ---------------------------------------------------------------- Zero-DCE++
-ZERO_DCE_REPO = "third_party/Zero-DCE_extension/Zero-DCE++"
 _ZERO_DCE_CACHE: dict = {}
 
 
-def _load_zero_dce(repo_dir: str, weights: str | None, scale_factor: int, device: str):
-    """Load the official Zero-DCE++ network (model.py from the official repo) once."""
-    import importlib.util
-    from pathlib import Path
-
-    import torch
-
-    from alpr.data import repo_root
-
-    repo = Path(repo_dir)
-    repo = repo if repo.is_absolute() else repo_root() / repo
-    wpath = Path(weights) if weights else repo / "snapshots_Zero_DCE++" / "Epoch99.pth"
-    wpath = wpath if wpath.is_absolute() else repo_root() / wpath
-    key = (str(repo), str(wpath), scale_factor, device)
-    if key not in _ZERO_DCE_CACHE:
-        if not (repo / "model.py").exists():
-            raise FileNotFoundError(f"{repo / 'model.py'} not found. Run: python scripts/setup.py zerodce")
-        spec = importlib.util.spec_from_file_location("zero_dce_pp_model", repo / "model.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        net = mod.enhance_net_nopool(scale_factor)
-        net.load_state_dict(torch.load(wpath, map_location=device))
-        _ZERO_DCE_CACHE[key] = net.to(device).eval()
-    return _ZERO_DCE_CACHE[key]
-
-
 @register("lowlight.zero_dce")
-def zero_dce(image, aux, repo_dir: str = ZERO_DCE_REPO, weights: str | None = None,
-             scale_factor: int = 1, device: str = "cpu", **_):
-    """Zero-DCE++ inference. scale_factor = downsampling used to estimate the curve
-    map (official demo: 12 for full photos; plate crops are small -> tune 1..4 on val).
-    TODO(Alex): zero-reference fine-tuning on UC3M-LP train + own night crops."""
+def zero_dce(image, aux, weights: str | None = None, work_height: int | None = None, device: str = "cpu", **_):
+    """Zero-DCE++ (official network). weights: None = official Epoch99.pth, or a checkpoint
+    from scripts/train_zero_dce.py (e.g. weights/zero_dce_zeroref.pth).
+    work_height: rows of the copy the curve map is estimated on (then upsampled and applied
+    at full resolution, Zero-DCE++'s speed trick); None = full resolution. The fine-tuned
+    models were trained with work_height 128."""
     import torch
 
-    net = _load_zero_dce(repo_dir, weights, int(scale_factor), device)
-    h, w = image.shape[:2]
-    s = int(scale_factor)
-    x = image.astype(np.float32) / 255.0
-    if s > 1:  # pad to a multiple of the scale factor, crop back afterwards
-        x = np.pad(x, ((0, (-h) % s), (0, (-w) % s), (0, 0)), mode="reflect")
-    t = torch.from_numpy(np.ascontiguousarray(x)).permute(2, 0, 1)[None].to(device)
+    from alpr import zero_dce as Z
+
+    key = (weights, device)
+    if key not in _ZERO_DCE_CACHE:
+        _ZERO_DCE_CACHE[key] = Z.load_net(weights).to(device).eval()
+    net = _ZERO_DCE_CACHE[key]
     with torch.no_grad():
-        out, _ = net(t)
-    out = out[0].permute(1, 2, 0).cpu().numpy()[:h, :w]
-    return np.clip(np.round(out * 255.0), 0, 255).astype(np.uint8)
+        out, _ = Z.enhance(net, Z.to_tensor(image)[None].to(device), work_height)
+    return np.clip(np.round(out[0].permute(1, 2, 0).cpu().numpy() * 255.0), 0, 255).astype(np.uint8)
