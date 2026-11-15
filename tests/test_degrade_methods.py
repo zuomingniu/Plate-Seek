@@ -27,11 +27,30 @@ def test_zero_dce_pretrained(plate):
 
     pytest.importorskip("torch")
     from alpr.data import repo_root
-    from alpr.methods.lowlight import ZERO_DCE_REPO
 
-    if not (repo_root() / ZERO_DCE_REPO / "model.py").exists():
+    if not (repo_root() / "third_party/Zero-DCE_extension/Zero-DCE++/model.py").exists():
         pytest.skip("Zero-DCE++ repo not downloaded into third_party/")
     dark = low_light(plate, np.random.default_rng(0), {}, exposure=0.05)
-    out = get_method("lowlight.zero_dce")(dark, {})
-    assert out.shape == dark.shape and out.dtype == np.uint8
-    assert out.mean() > dark.mean()
+    for wh in (None, 32):
+        out = get_method("lowlight.zero_dce")(dark, {}, work_height=wh)
+        assert out.shape == dark.shape and out.dtype == np.uint8
+        assert out.mean() > dark.mean()
+
+
+def test_slot_targets_and_loss():
+    import pytest
+
+    pytest.importorskip("torch")
+    import torch
+
+    from alpr import zero_dce as Z
+
+    v = Z._variants("12*4")  # '*' = one slot with any character, or no slot
+    assert len(v) == 2 and v[0][:4] == [1, 2, -1, 4] and v[1][:4] == [1, 2, 4, Z.PAD]
+    probs = torch.full((1, Z.SLOTS, len(Z.ALPHABET)), 1e-6)
+    for s, c in enumerate("124"):
+        probs[0, s, Z.ALPHABET.index(c)] = 1.0
+    probs[0, 3:, Z.PAD] = 1.0
+    assert Z.decode(probs) == ["124"]
+    assert float(Z.slot_nll(probs, ["12*4"])) < 1e-3  # the "no slot" alignment fits
+    assert float(Z.slot_nll(probs, ["1234"])) > 0.5
