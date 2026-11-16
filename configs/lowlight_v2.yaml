@@ -1,13 +1,13 @@
-# Alex. v2 = v1 (final_lowlight.yaml) + confidence-based selection over v1's twelve methods.
+# Alex. v2 = v1 (final_lowlight.yaml) + confidence-based selection over the six main methods.
 # Iterated on val only; locked 11/15 and then run on the test data once (second locked version).
 # Per image, `select` keeps the candidate whose OCR output is most confident (mean of the
 # per-slot probabilities); it never sees the true text. Tried on val and dropped: the min
-# instead of the mean, smaller candidate sets, six extra cheap candidates (denoise only,
-# low-pass, stronger gamma / CLAHE: more candidates = more confident mistakes), and keeping
+# instead of the mean, more candidates (all twelve methods of the first v1, or six extra
+# cheap ones: more candidates = more confident mistakes, at most +1 point), and keeping
 # `none` unless a candidate beats it by a margin.
 # Commands: as in final_lowlight.yaml, with this config. summarize.py --select <config>
 # recomputes the selection from the candidates' rows without re-running.
 extends: final_lowlight.yaml
 experiment: lowlight_v2
 select:
-  select: {from: null, score: mean}   # null = every method of final_lowlight.yaml
+  select: {from: [none, gamma, clahe, noise_aware_clahe, zero_dce, zero_dce_zeroref], score: mean}
