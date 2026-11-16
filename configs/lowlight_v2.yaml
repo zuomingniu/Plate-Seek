@@ -1,20 +1,13 @@
-# Alex. v2 = v1 (final_lowlight.yaml) + extra cheap candidates + confidence-based selection.
-# Iterated on val ONLY; the test data is run once more after v2 is locked.
-# A selector keeps, per image, the candidate whose OCR output is most confident (mean or min
-# of the per-slot probabilities); it never sees the true text. Selectors are computed from the
-# candidates' rows (conf_mean / conf_min columns): scripts/summarize.py --select <config>
-# recomputes them without re-running.
+# Alex. v2 = v1 (final_lowlight.yaml) + confidence-based selection over v1's twelve methods.
+# Iterated on val only; locked 11/15 and then run on the test data once (second locked version).
+# Per image, `select` keeps the candidate whose OCR output is most confident (mean of the
+# per-slot probabilities); it never sees the true text. Tried on val and dropped: the min
+# instead of the mean, smaller candidate sets, six extra cheap candidates (denoise only,
+# low-pass, stronger gamma / CLAHE: more candidates = more confident mistakes), and keeping
+# `none` unless a candidate beats it by a margin.
+# Commands: as in final_lowlight.yaml, with this config. summarize.py --select <config>
+# recomputes the selection from the candidates' rows without re-running.
 extends: final_lowlight.yaml
 experiment: lowlight_v2
-methods:                      # extra candidates (added to v1's twelve)
-  denoise: [{name: lowlight.denoise}]
-  lowpass: [{name: lowlight.lowpass, params: {sigma_rows: 0.4}}]
-  gamma_strong: [{name: lowlight.gamma, params: {gamma: 0.4}}]
-  clahe_strong: [{name: lowlight.clahe, params: {clip_limit: 3.0}}]
-  denoise_gamma: [{name: lowlight.denoise}, {name: lowlight.gamma, params: {gamma: 0.6}}]
-  lowpass_clahe: [{name: lowlight.lowpass, params: {sigma_rows: 0.4}}, {name: lowlight.clahe, params: {clip_limit: 1.5}}]
 select:
-  select_v1: {from: [none, gamma, clahe, noise_aware_clahe, nac_denoise_after, auto, zero_dce, zero_dce_zeroref,
-                     zero_dce_ocr, zero_dce_ocr10, auto_dce, auto_dce_ocr10], score: mean}
-  select_all: {from: null, score: mean}           # v1's twelve + the six above
-  select_all_min: {from: null, score: min}
+  select: {from: null, score: mean}   # null = every method of final_lowlight.yaml
