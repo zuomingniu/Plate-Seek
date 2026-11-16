@@ -113,7 +113,7 @@ python scripts/demo.py --zero-dce
 - **存放**
   - 车牌号只存在 `labels_*.csv` 里。车辆用化名编号（如 `A012`），文件夹名不含日期和地点。
   - 原图、`labels_*.csv`、裁剪图只放共享 Google Drive（仅三人可见），**永远不进 GitHub**。仓库的 `.gitignore` 已经排除了 `data/`。
-  - Drive 文件夹是 Kyna 建的 `ucsd-ece253`（链接在 WhatsApp 群，**不要外传**，先读里面的「00 数据说明」）。结构和本地 `data/` 一致：`own/raw/<人>/`（每人一个文件夹）+ `own/labels_<人>.csv`；文件多时打包成 `own_<人>.zip`，解压到 `data/` 即可。只传处理过的车牌图和标注，不传手机原图和视频。
+  - Drive 文件夹是 Kyna 建的 `ucsd-ece253`（链接在 WhatsApp 群，**不要外传**，先读里面的「0 数据说明」）。每人一个文件夹：`<名字>/raw/<字母>/` + `<名字>/labels_<字母>.csv`（如 `Alex/raw/A/`、`Alex/labels_A.csv`），下载后放进本地 `data/own/`（得到 `data/own/raw/A/`、`data/own/labels_A.csv`）。只传处理过的车牌图和标注，不传手机原图和视频。
 - **原图何时删**：标注完成、裁剪图检查无误后，删除完整原图（本地和 Drive），只保留车牌裁剪图和标注。课程结束后全部删除。
 - **对外展示**：报告和幻灯片里展示的车牌至少遮住 3 位字符。实验用的数据不打码。
 - **开拍前**：确认这份规范已经发给 TA 并得到同意。
@@ -121,7 +121,7 @@ python scripts/demo.py --zero-dce
 ### 2.6 拍完当天：命名、删 EXIF、上传
 
 1. **拷照片**：把当天的照片从手机拷到电脑任意文件夹，例如 `data\own\incoming\today\`。
-2. **先同步 Drive**：把 Drive 上自己的数据（`own/raw/<人>/` 和 `own/labels_<人>.csv`，或打包的 `own_<人>.zip`）放到本地 `data\own\`，这样车辆编号能接着往下编。
+2. **先同步 Drive**：把 Drive 上自己文件夹里的 `raw\` 和 `labels_<字母>.csv` 放到本地 `data\own\`，这样车辆编号能接着往下编。
 3. **运行命名工具**（`A` 换成自己的字母：Alex `A`、Kyna `K`、Lexie `L`）：
 
    ```
@@ -144,7 +144,7 @@ python scripts/demo.py --zero-dce
    - `capture_info.csv`：每张的曝光时间、ISO、光圈、手机型号。
 
    结束时会打印每类张数，并提醒哪辆车缺参考图。
-4. **检查**：打开输出文件夹看一眼，没问题就把新照片上传到 Drive 的 `own/raw/A/`（或重新打包 `own_A.zip`），然后删除 `incoming` 里的原始照片。
+4. **检查**：打开输出文件夹看一眼，没问题就把新照片上传到 Drive 自己文件夹的 `raw/A/`，然后删除 `incoming` 里的原始照片。
 
 **文件名规则**：`<人><车号三位>_<类型><序号>.jpg`。人：`A` Alex、`K` Kyna、`L` Lexie；类型代号见 2.4；干净参考没有序号。工具会自动命名，不需要手改。
 
@@ -164,7 +164,7 @@ python scripts/annotate.py --folder data\own\raw\A
 | `s` | 跳过这张 |
 | `q` | 退出，进度已保存，下次运行从断点继续 |
 
-- 结果写进 `data\own\labels_A.csv`，每人一个文件，互不覆盖。标完上传到 Drive 的 `own/`。
+- 结果写进 `data\own\labels_A.csv`，每人一个文件，互不覆盖。标完上传到 Drive 自己的文件夹。
 - 车牌号输入大写字母和数字，空格和横线会被自动去掉。如果参考图上有字符确实看不清，这辆车的全部照片按 `s` 跳过。
 - 角点要点在车牌板的外边缘，不是字符的外框。Lexie 的角点误差就是拿这些点当真值。
 
