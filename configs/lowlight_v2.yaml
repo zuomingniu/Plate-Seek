@@ -1,12 +1,20 @@
-# Alex. v2 = v1 (final_lowlight.yaml) + confidence-based selection. Iterated on val ONLY;
-# the test data is run once more after v2 is locked (reported as the second locked version).
+# Alex. v2 = v1 (final_lowlight.yaml) + extra cheap candidates + confidence-based selection.
+# Iterated on val ONLY; the test data is run once more after v2 is locked.
 # A selector keeps, per image, the candidate whose OCR output is most confident (mean or min
-# of the per-slot probabilities); it never sees the true text. Selectors are computed from
-# the candidates' rows (conf_mean / conf_min columns), so trying another one needs no re-run.
+# of the per-slot probabilities); it never sees the true text. Selectors are computed from the
+# candidates' rows (conf_mean / conf_min columns): scripts/summarize.py --select <config>
+# recomputes them without re-running.
 extends: final_lowlight.yaml
 experiment: lowlight_v2
+methods:                      # extra candidates (added to v1's twelve)
+  denoise: [{name: lowlight.denoise}]
+  lowpass: [{name: lowlight.lowpass, params: {sigma_rows: 0.4}}]
+  gamma_strong: [{name: lowlight.gamma, params: {gamma: 0.4}}]
+  clahe_strong: [{name: lowlight.clahe, params: {clip_limit: 3.0}}]
+  denoise_gamma: [{name: lowlight.denoise}, {name: lowlight.gamma, params: {gamma: 0.6}}]
+  lowpass_clahe: [{name: lowlight.lowpass, params: {sigma_rows: 0.4}}, {name: lowlight.clahe, params: {clip_limit: 1.5}}]
 select:
-  select_all: {from: null, score: mean}           # every method above
+  select_v1: {from: [none, gamma, clahe, noise_aware_clahe, nac_denoise_after, auto, zero_dce, zero_dce_zeroref,
+                     zero_dce_ocr, zero_dce_ocr10, auto_dce, auto_dce_ocr10], score: mean}
+  select_all: {from: null, score: mean}           # v1's twelve + the six above
   select_all_min: {from: null, score: min}
-  select_classic: {from: [none, gamma, clahe, noise_aware_clahe, nac_denoise_after, auto], score: mean}
-  select_small: {from: [none, noise_aware_clahe, auto, zero_dce], score: mean}
