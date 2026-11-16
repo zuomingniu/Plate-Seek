@@ -6,7 +6,6 @@
                                 Poisson-Gaussian fit -> generalized Anscombe transform ->
                                 non-local means -> inverse transform -> CLAHE with
                                 clip c0 / (1 + k * sigma_hat); gamma first if very dark
-    lowlight.denoise            GAT + NLM only;  lowlight.lowpass  Gaussian low-pass at the OCR scale
     lowlight.auto               the same building blocks, but the method decides per image
                                 whether each one is needed (blind setting: it is never
                                 told whether the image is dark or noisy)
@@ -159,21 +158,6 @@ def noise_aware_clahe(image, aux, strength: float = 1.0, c0: float = 3.0, k: flo
     if order == "none":
         return enhance(image)
     raise ValueError(f"order must be before|after|none, got {order!r}")
-
-
-@register("lowlight.denoise")
-def denoise(image, aux, strength: float = 1.0, **_):
-    """GAT + NLM denoising only (the first half of noise_aware_clahe), no contrast change."""
-    return gat_nlm_denoise(image, strength)[0]
-
-
-@register("lowlight.lowpass")
-def lowpass(image, aux, sigma_rows: float = 0.4, **_):
-    """Gaussian low-pass with sigma = sigma_rows x (image rows / 64): the OCR shrinks the plate
-    to 64 rows without averaging, so noise survives the resize; smoothing at that scale first
-    removes what the OCR could not resolve anyway."""
-    sigma = float(sigma_rows) * image.shape[0] / 64.0
-    return cv2.GaussianBlur(image, (0, 0), sigma) if sigma > 0.3 else image
 
 
 # ---------------------------------------------------------------- blind / adaptive
