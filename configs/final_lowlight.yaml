@@ -1,8 +1,9 @@
-# Alex. FINAL, locked low-light comparison (run on the test data once).
+# Alex. v1 (11/15): locked low-light comparison, run on the test data once.
+# Iterations after that are selected on val only (configs/lowlight_v2.yaml).
 # Parameters: classical ones from configs/tune_lowlight.yaml on the train split
 # (results/tune_lowlight_choice.csv); Zero-DCE++ epochs from the val selection
 # (results/zero_dce_training/), retrained with --no-uc3m-night so that no UC3M-LP night
-# plate was ever used for training or tuning (weights/final_zero_dce_*.pth).
+# plate was ever used for training or tuning (weights/zero_dce_*.pth).
 #
 # Real data (no synthetic degradation):
 #   python scripts/run_experiment.py --config configs/final_lowlight.yaml --split test --run-dir results/final_real_test
@@ -19,16 +20,14 @@ degradation: null
 dataset:
   manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
   artifacts: null
-methods:
-  none: []
-  gamma: [{name: lowlight.gamma, params: {gamma: 0.6}}]
-  clahe: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 8}}]
-  noise_aware_clahe: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]
-  nac_denoise_after: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1, order: after}}]   # ablation
-  auto: [{name: lowlight.auto, params: {target: 0.35, contrast_on: 0.12}}]
-  zero_dce: [{name: lowlight.zero_dce, params: {work_height: 64}}]                                     # official weights
-  zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/final_zero_dce_zeroref.pth, work_height: 64}}]
-  zero_dce_ocr: [{name: lowlight.zero_dce, params: {weights: weights/final_zero_dce_ocr.pth, work_height: 64}}]
-  zero_dce_ocr10: [{name: lowlight.zero_dce, params: {weights: weights/final_zero_dce_ocr10.pth, work_height: 64}}]
-  auto_dce: [{name: lowlight.auto, params: {target: 0.25, brighten: zero_dce}}]
-  auto_dce_ocr10: [{name: lowlight.auto, params: {target: 0.25, brighten: zero_dce, weights: weights/final_zero_dce_ocr10.pth}}]
+methods:                      # main comparison promised in the proposal (Sec. 4)
+  none: []                                                                                   # baseline
+  gamma: [{name: lowlight.gamma, params: {gamma: 0.6}}]                                      # common, weak
+  clahe: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 8}}]                        # common, conventional
+  noise_aware_clahe: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]         # method 1
+  zero_dce: [{name: lowlight.zero_dce, params: {work_height: 64}}]                           # common, learned (official weights)
+  zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]  # method 2
+  # ablation and extensions
+  nac_denoise_after: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1, order: after}}]   # denoise after enhancing
+  auto: [{name: lowlight.auto, params: {target: 0.35, contrast_on: 0.12}}]                   # blind: runs only the steps needed
+  zero_dce_ocr: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_ocr.pth, work_height: 64}}]  # method 2 + OCR loss

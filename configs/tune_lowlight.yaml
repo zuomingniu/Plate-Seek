@@ -41,6 +41,3 @@ methods:
   auto_t55_c12: [{name: lowlight.auto, params: {target: 0.55, contrast_on: 0.12}}]
   auto_t55_c18: [{name: lowlight.auto, params: {target: 0.55, contrast_on: 0.18}}]
   auto_t55_c25: [{name: lowlight.auto, params: {target: 0.55, contrast_on: 0.25}}]
-  autodce_t25: [{name: lowlight.auto, params: {target: 0.25, brighten: zero_dce}}]
-  autodce_t35: [{name: lowlight.auto, params: {target: 0.35, brighten: zero_dce}}]
-  autodce_t45: [{name: lowlight.auto, params: {target: 0.45, brighten: zero_dce}}]
