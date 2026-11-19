@@ -1,11 +1,19 @@
-# Kyna. Synthetic motion-blur experiment (Proposal Sec. 5.2). Template: fill in.
+# Kyna. Synthetic motion-blur experiment (Proposal Sec. 5.2) on UC3M-LP day plates (common.yaml).
+# Linear motion PSF in linear light, then sensor noise at normal exposure (Poisson-Gaussian, Eq. 6).
+# No torch needed; the NAFNet comparison is configs/motion_compare.yaml.
 extends: common.yaml
 experiment: motion_synthetic
 
-degradation: null            # TODO(Kyna): e.g. [{name: motion_blur, params: {...}}] after adding it to alpr/degrade.py
-                             # list-valued params form a sweep; {uniform: [a, b]} / {choice: [...]} are sampled per image
+degradation:
+  - name: motion_blur
+    params:
+      length: [5, 15, 25]            # pixels at native resolution (the proposal sweeps about 3-25)
+      angle: {uniform: [0, 180]}     # degrees, sampled per image (saved as column `angle`)
+  - name: low_light
+    params:
+      exposure: 1.0                  # noise only, no darkening
+      full_well: 1000
+      read_noise: 0.002
 
 methods:
   none: []                   # baseline, keep it: every method is compared with it
-  # my_method: [{name: motion.my_method, params: {...}}]
-  # upper bound with side info:  my_oracle: {oracle: [psf], steps: [{name: motion.my_method}]}
