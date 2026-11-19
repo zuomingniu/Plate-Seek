@@ -26,3 +26,6 @@ Thumbs.db
 desktop.ini
 .vscode/
 .idea/
+
+# generated slide decks (may show plate photos); kept on Drive
+docs/motion_update/*.pptx

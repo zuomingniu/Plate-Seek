@@ -33,6 +33,7 @@ def main() -> None:
         raise SystemExit("no labels found: run scripts/annotate.py first (or copy labels_*.csv from the Drive)")
     labels = pd.concat([pd.read_csv(p, dtype=str, keep_default_na=False) for p in paths], ignore_index=True)
     labels = labels.drop_duplicates("image_id", keep="last")
+    labels = labels[labels["corners"] != ""]  # discarded in annotate.py (x)
     clash = labels.groupby("plate_id")["plate_text"].nunique()
     if (clash > 1).any():
         raise SystemExit(f"different plate text for the same vehicle: {list(clash[clash > 1].index)}")

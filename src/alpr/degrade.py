@@ -13,7 +13,7 @@ pipeline passes side info to a method only when the config lists it under
 
 Registered degradations (name used in configs -> function):
     low_light    Alex   exposure scaling + Poisson-Gaussian noise (Proposal Eq. 6)
-    TODO(Kyna)   motion blur: add a function here and register it in DEGRADATIONS
+    motion_blur  Kyna   linear motion PSF, convolved in linear light (Proposal Eq. 1)
     TODO(Lexie)  perspective: add a function here and register it in DEGRADATIONS
 
 For combined degradations apply the physical order:
@@ -73,8 +73,56 @@ def low_light(
     return to_uint8(linear_to_srgb(lin * gain))
 
 
+# ---------------------------------------------------------------- motion blur
+def motion_psf(length: float, angle: float) -> np.ndarray:
+    """Linear motion PSF: a line segment of `length` pixels at `angle` degrees
+    (0 = horizontal, counter-clockwise as seen in the image), anti-aliased by
+    splatting densely sampled points bilinearly. Odd square size, centred, sums to 1.
+    length < 1 gives the identity kernel."""
+    length = float(length)
+    if length < 1.0:
+        return np.ones((1, 1), np.float32)
+    size = int(np.ceil(length)) + 2
+    size += 1 - size % 2
+    c = size // 2
+    t = np.linspace(-length / 2, length / 2, max(2, int(np.ceil(length * 16)) + 1))
+    th = np.deg2rad(float(angle))
+    xs, ys = c + t * np.cos(th), c - t * np.sin(th)  # image y points down
+    k = np.zeros((size, size), np.float64)
+    x0, y0 = np.floor(xs).astype(int), np.floor(ys).astype(int)
+    fx, fy = xs - x0, ys - y0
+    for dx, dy, w in ((0, 0, (1 - fx) * (1 - fy)), (1, 0, fx * (1 - fy)), (0, 1, (1 - fx) * fy), (1, 1, fx * fy)):
+        np.add.at(k, (np.clip(y0 + dy, 0, size - 1), np.clip(x0 + dx, 0, size - 1)), w)
+    return (k / k.sum()).astype(np.float32)
+
+
+def motion_blur(
+    image: np.ndarray,
+    rng: np.random.Generator,
+    side: dict,
+    length: float = 9.0,
+    angle: float = 0.0,
+) -> np.ndarray:
+    """Uniform linear motion blur g = h * f (Proposal Eq. 1, noise added separately by
+    chaining low_light). Convolution in LINEAR light, reflected borders.
+
+    length  blur length in pixels of this image (the proposal sweeps about 3-25)
+    angle   motion direction in degrees, 0 = horizontal (0-180 covers all lines)
+
+    side["psf"] gets the kernel (oracle methods, e.g. non-blind Wiener)."""
+    k = motion_psf(length, angle)
+    side["psf"] = k
+    side["blur_length"], side["blur_angle"] = float(length), float(angle)
+    if k.size == 1:
+        return image.copy()
+    lin = srgb_to_linear(to_float(image))
+    # filter2D correlates; the PSF is point-symmetric about its centre, so this is a convolution
+    out = cv2.filter2D(lin, -1, k, borderType=cv2.BORDER_REFLECT)
+    return to_uint8(linear_to_srgb(out))
+
+
 DEGRADATIONS: dict[str, Callable[..., np.ndarray]] = {
     "low_light": low_light,
-    # "motion_blur": ...,   TODO(Kyna)
+    "motion_blur": motion_blur,
     # "perspective": ...,   TODO(Lexie)
 }
