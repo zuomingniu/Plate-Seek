@@ -17,6 +17,10 @@ class Recognizer:
     def __call__(self, images: Sequence[np.ndarray]) -> list[str]:  # RGB uint8 images
         raise NotImplementedError
 
+    def predict(self, images: Sequence[np.ndarray]) -> list[tuple[str, np.ndarray]]:
+        """Text + per-slot confidence (probability of the chosen character in each output slot)."""
+        return [(t, np.ones(1, np.float32)) for t in self(images)]
+
 
 class FastPlateOCR(Recognizer):
     """fast-plate-ocr (ONNX, CPU-friendly). The v2 global models cover Latin-script
@@ -34,11 +38,15 @@ class FastPlateOCR(Recognizer):
         self.model = LicensePlateRecognizer(model, device=device)
 
     def __call__(self, images):
-        if not images:
+        return [t for t, _ in self.predict(images)]
+
+    def predict(self, images):
+        if not len(images):
             return []
-        preds = self.model.run(list(images))
+        preds = self.model.run(list(images), return_confidence=True)
         # fast-plate-ocr >= 1.1 returns PlatePrediction objects; older versions return str
-        return [p.plate if hasattr(p, "plate") else str(p) for p in preds]
+        return [(p.plate, np.asarray(p.char_probs, np.float32)) if hasattr(p, "plate") else (str(p), np.ones(1, np.float32))
+                for p in preds]
 
 
 class ConstantOCR(Recognizer):

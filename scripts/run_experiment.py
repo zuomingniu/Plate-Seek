@@ -13,7 +13,7 @@ Each call processes images until the time limit, appends their rows to
 last image writes results.csv and the summary tables. The first call stores the
 resolved config in <run-dir>; later calls reuse it (their --config/--set are ignored).
 
-Results go to results/<experiment>/<timestamp>_<git-commit>/ (or --run-dir): results.csv,
+Results go to results/<experiment>_<timestamp>_<git-commit>/ (or --run-dir): results.csv,
 summary.csv, summary_by_*.csv, decisions.csv, tests_vs_none.csv, config_resolved.yaml, env.json.
 """
 
@@ -83,6 +83,7 @@ def run_in_pieces(cfg: dict, out: Path, time_limit: float, chunk: int) -> None:
     res["gt"], res["pred"] = res["gt"].fillna(""), res["pred"].fillna("")
     save_results(res, cfg, out=out)
     report(res, cfg, out)
+    part.unlink()  # results.csv now holds everything
     print(f"\nFinished. Saved to {out}")
 
 
