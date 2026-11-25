@@ -1,8 +1,8 @@
-# Lexie. Synthetic viewpoint experiment (Proposal Sec. 5.3). Template: fill in.
+# Yuxin Xie. Synthetic viewpoint experiment (Proposal Sec. 5.3). Template: fill in.
 extends: common.yaml
 experiment: geometry_synthetic
 
-degradation: null            # TODO(Lexie): e.g. [{name: perspective, params: {...}}] after adding it to alpr/degrade.py
+degradation: null            # TODO(Yuxin Xie): e.g. [{name: perspective, params: {...}}] after adding it to alpr/degrade.py
 
 methods:
   none: []                   # baseline, keep it: every method is compared with it

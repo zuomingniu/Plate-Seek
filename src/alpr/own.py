@@ -1,7 +1,7 @@
 """Our own photos: file-name convention and EXIF handling (see README, section "自采数据").
 
 File name:  <W><NNN>_<code>[k].jpg|png  e.g. A012_c.jpg, A012_l2.jpg, K030_bp1.jpg
-    W     who took it: A = Alex, K = Kyna, L = Lexie
+    W     who took it: A = Alex, K = Kyna, L = Yuxin Xie
     NNN   vehicle number of that person (001, 002, ...); also the pseudonymous plate_id
     code  c  clean reference (one per vehicle)      b  blur        p  perspective
           l  low light       bp blur+perspective    lb low light+blur    lp low light+perspective
@@ -24,7 +24,7 @@ CODES = {
     "lp": "lowlight+perspective",
     "lbp": "lowlight+blur+perspective",
 }
-WHO = {"A": "Alex", "K": "Kyna", "L": "Lexie"}
+WHO = {"A": "Alex", "K": "Kyna", "L": "Yuxin Xie"}
 NAME_RE = re.compile(r"^(?P<vehicle>[AKL]\d{3})_(?P<code>lbp|bp|lb|lp|c|b|p|l)(?P<k>\d*)$")
 
 
@@ -96,3 +96,23 @@ def require_gui() -> None:
         raise SystemExit("This OpenCV build cannot open windows (opencv-python-headless is installed).\n"
                          "Fix once:  pip uninstall -y opencv-python-headless opencv-python\n"
                          "           pip install opencv-python") from None
+
+
+def split_vehicles(ids, fractions=(0.6, 0.2, 0.2), seed: int = 253) -> dict[str, str]:
+    """train/val/test per vehicle, drawn separately for each person (first letter of the id).
+
+    Adding one person's vehicles never moves another person's vehicles to a different split,
+    so a test set that was locked earlier stays the same.
+    """
+    import random
+
+    groups: dict[str, list[str]] = {}
+    for pid in sorted(set(ids)):
+        groups.setdefault(pid[0] if re.match(r"^[AKL]\d{3}$", pid) else "?", []).append(pid)
+    split_of = {}
+    for members in groups.values():
+        random.Random(seed).shuffle(members)
+        n_train, n_val = round(len(members) * fractions[0]), round(len(members) * fractions[1])
+        for i, pid in enumerate(members):
+            split_of[pid] = "train" if i < n_train else "val" if i < n_train + n_val else "test"
+    return split_of
