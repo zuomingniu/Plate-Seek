@@ -44,3 +44,19 @@ def test_exif_rotation_applied():
     rotated = strip_exif(_jpeg(orientation=6))  # camera held sideways
     img = Image.open(io.BytesIO(rotated))
     assert len(img.getexif()) == 0 and img.size == (32, 64)
+
+
+def test_split_per_person_is_stable():
+    import random
+
+    from alpr.own import split_vehicles
+
+    a = [f"A{i:03d}" for i in range(1, 233)]
+    old = sorted(a)  # previous rule: one shuffle over all vehicles (only A's existed)
+    random.Random(253).shuffle(old)
+    expected = {pid: "train" if i < 139 else "val" if i < 139 + 46 else "test" for i, pid in enumerate(old)}
+    assert split_vehicles(a) == expected
+    more = split_vehicles(a + [f"K{i:03d}" for i in range(1, 101)] + [f"L{i:03d}" for i in range(1, 81)])
+    assert {p: more[p] for p in a} == expected
+    k = [s for p, s in more.items() if p.startswith("K")]
+    assert (k.count("train"), k.count("val"), k.count("test")) == (60, 20, 20)
