@@ -1,0 +1,24 @@
+# Kyna. Round 2 (11/28), val only: motion_long.yaml (5/15/25/40/60 px) + every motion method.
+# Settings chosen on the TRAIN split before this config was run:
+#   Wiener two-scale (wiener_2s) and its confidence gate (wiener_sel): scripts/tune_wiener.py --scales 1 2
+#   --max-length 70 (results/wiener_tuning/motion_synthetic_long_train_20261128-222816: gate K 0.01 > depth gates)
+#   nafnet_ft60: scripts/train_nafnet.py --blur-length 3 60 --blur-short 25 0.5 --val-config configs/motion_long.yaml
+#   --epochs 60 --val-every 2 (runs/nafnet_ft60, best.pth -> weights/nafnet_ft60.pth)
+# Rules fixed before the val run:
+#   * nafnet_ft60 replaces nafnet_ft as the main fine-tuned row only if its mean over 5/15/25 px is no more than
+#     1 point below nafnet_ft's AND it is better at both 40 and 60 px; both stay in the table either way.
+#   * wiener_sel is the main Wiener row; wiener_blind (the 11/19 setting) and wiener_2s (no gate) are ablations.
+#   * motion_v2 = confidence selection over {none, wiener_2s, the main fine-tuned NAFNet} (as Alex's lowlight_v2).
+extends: motion_long.yaml
+experiment: motion_long_compare
+methods:
+  wiener_oracle: {oracle: [psf], steps: [{name: motion.wiener, params: {k: 0.01}}]}                    # upper bound
+  wiener_blind: [{name: motion.wiener, params: {estimate: true, k: 0.01, min_depth: 4}}]              # 11/19 setting
+  wiener_2s: [{name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}]
+  nafnet_gopro: [{name: motion.nafnet}]
+  nafnet_ft: [{name: motion.nafnet, params: {weights: weights/nafnet_ft.pth}}]                        # 3-25 px
+  nafnet_ft60: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}]                    # 3-60 px
+select:   # per image, the candidate the OCR is most confident about; ties go to the first (none)
+  wiener_sel: {from: [none, wiener_2s], score: mean}
+  motion_v2_ft: {from: [none, wiener_2s, nafnet_ft], score: mean}
+  motion_v2_ft60: {from: [none, wiener_2s, nafnet_ft60], score: mean}
