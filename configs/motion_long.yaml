@@ -1,0 +1,15 @@
+# Kyna. motion.yaml with longer blur: lengths 5/15/25 (identical images: lengths are only appended,
+# and the noise seed depends on the condition index) + 40/60 px, beyond the proposal's 3-25 range.
+# Validation set for NAFNet trained on 3-60 px (scripts/train_nafnet.py --val-config).
+extends: motion.yaml
+experiment: motion_synthetic_long
+degradation:
+  - name: motion_blur
+    params:
+      length: [5, 15, 25, 40, 60]
+      angle: {uniform: [0, 180]}
+  - name: low_light
+    params:
+      exposure: 1.0
+      full_well: 1000
+      read_noise: 0.002

@@ -8,7 +8,8 @@ Training pairs (train split only)
     sharp    UC3M-LP day plates (train) + our clean references (own train); own crops are
              drawn with replacement so they make up --own-frac of every epoch (our test
              plates are Californian, UC3M-LP plates Spanish)
-    blurred  linear motion PSF, length U(3, 25) px, angle U(0, 180) (alpr.degrade.motion_blur,
+    blurred  linear motion PSF, length U(3, 25) px (--blur-length; with --blur-short S F a share F of the
+             patches draws from U(min, S) and the rest from U(S, max)), angle U(0, 180) (alpr.degrade.motion_blur,
              linear light), then Poisson-Gaussian noise at normal exposure (alpr.degrade.low_light,
              full well U(500, 2000), read noise 0.002). Target = the sharp patch without noise.
     patch    --patch H W (128 256) around a random point of the plate box (reflect-padded
@@ -55,7 +56,7 @@ from alpr.pipeline import apply_degradations, expand_conditions, ocr_view
 
 KEEP = r"[A-Z0-9]"
 REAL_BLUR = ["blur", "blur+perspective", "lowlight+blur"]
-MARGIN = 16  # blur margin around a training patch (> half the largest PSF)
+MARGIN = 16  # minimum blur margin around a training patch (raised to > half the largest PSF)
 
 
 # ---------------------------------------------------------------- data
@@ -88,8 +89,18 @@ class BlurPairs(torch.utils.data.Dataset):
     """Index = (epoch, position, source, item): the sample and its degradation are a pure
     function of the index, so runs are reproducible for any number of workers."""
 
-    def __init__(self, sources: dict[str, list[dict]], patch: tuple[int, int], seed: int):
+    def __init__(self, sources: dict[str, list[dict]], patch: tuple[int, int], seed: int,
+                 blur_length: tuple[float, float] = (3, 25), blur_short: tuple[float, float] | None = None):
         self.sources, self.patch, self.seed = sources, patch, seed
+        self.blur_length, self.blur_short = tuple(blur_length), blur_short
+        self.margin = max(MARGIN, math.ceil(self.blur_length[1] / 2) + 2)
+
+    def sample_length(self, rng) -> float:
+        lo, hi = self.blur_length
+        if self.blur_short is None:
+            return float(rng.uniform(lo, hi))
+        split, frac = self.blur_short
+        return float(rng.uniform(lo, split) if rng.uniform() < frac else rng.uniform(split, hi))
 
     def __len__(self):  # unused (the sampler gives the indices)
         return sum(len(v) for v in self.sources.values())
@@ -99,7 +110,8 @@ class BlurPairs(torch.utils.data.Dataset):
         rec = self.sources[src][i]
         rng = np.random.default_rng([self.seed, epoch, pos])
         ph, pw = self.patch
-        hh, ww = ph + 2 * MARGIN, pw + 2 * MARGIN
+        m = self.margin
+        hh, ww = ph + 2 * m, pw + 2 * m
         img, c = rec["img"], rec["corners"]
         H, W = img.shape[:2]
         (x0, y0), (x1, y1) = c.min(0), c.max(0)
@@ -107,9 +119,9 @@ class BlurPairs(torch.utils.data.Dataset):
         left = int(np.clip(round(cx - ww / 2), 0, W - ww)) if W >= ww else (W - ww) // 2
         top = int(np.clip(round(cy - hh / 2), 0, H - hh)) if H >= hh else (H - hh) // 2
         win = crop_pad(img, top, left, hh, ww)
-        blurred = motion_blur(win, rng, {}, length=float(rng.uniform(3, 25)), angle=float(rng.uniform(0, 180)))
+        blurred = motion_blur(win, rng, {}, length=self.sample_length(rng), angle=float(rng.uniform(0, 180)))
         noisy = low_light(blurred, rng, {}, exposure=1.0, full_well=float(rng.uniform(500, 2000)), read_noise=0.002)
-        sl = (slice(MARGIN, MARGIN + ph), slice(MARGIN, MARGIN + pw))
+        sl = (slice(m, m + ph), slice(m, m + pw))
 
         def t(a):
             return torch.from_numpy(np.ascontiguousarray(a[sl], dtype=np.float32) / 255.0).permute(2, 0, 1)
@@ -205,6 +217,11 @@ def main() -> None:
     ap.add_argument("--own-frac", type=float, default=0.25, help="share of own clean crops in each epoch")
     ap.add_argument("--min-plate-width", type=float, default=80, help="real val: skip smaller plates (previews)")
     ap.add_argument("--val-config", default="configs/motion.yaml", help="synthetic val = this config's degradation")
+    ap.add_argument("--blur-length", type=float, nargs=2, default=[3, 25], metavar=("MIN", "MAX"),
+                    help="training PSF lengths in px")
+    ap.add_argument("--blur-short", type=float, nargs=2, default=None, metavar=("SPLIT", "FRAC"),
+                    help="draw FRAC of the lengths from U(MIN, SPLIT), the rest from U(SPLIT, MAX)")
+    ap.add_argument("--val-every", type=int, default=1, help="validate every N epochs (and after the last)")
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     ap.add_argument("--seed", type=int, default=253)
@@ -217,7 +234,9 @@ def main() -> None:
     if (run / "log.csv").exists():
         raise SystemExit(f"{run} already has a log.csv: choose a new --run-dir (no resume)")
     run.mkdir(parents=True, exist_ok=True)
-    (run / "args.json").write_text(json.dumps(vars(args), indent=2))
+    from alpr.pipeline import git_info
+
+    (run / "args.json").write_text(json.dumps({**vars(args), "git": git_info()}, indent=2))
 
     root = D.data_root()
     uc = D.load_manifest(root / "manifests" / "uc3m_crops.csv")
@@ -251,7 +270,7 @@ def main() -> None:
         print(f"epoch {epoch:2d} ({note}): " + ", ".join(f"{k}={v:.3f}" for k, v in vm.items() if k.startswith(("acc", "psnr_s"))))
         pd.DataFrame(rows).to_csv(run / "log.csv", index=False)
 
-    ds = BlurPairs(sources, tuple(args.patch), args.seed)
+    ds = BlurPairs(sources, tuple(args.patch), args.seed, args.blur_length, args.blur_short)
     per_epoch = len(epoch_order(len(sources["uc3m"]), len(sources["own"]), args.own_frac, 1, args.seed)) // args.batch
     opt = torch.optim.AdamW(params, lr=args.lr, betas=(0.9, 0.9), weight_decay=args.weight_decay)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=per_epoch * args.epochs, eta_min=1e-7)
@@ -271,12 +290,15 @@ def main() -> None:
             opt.step()
             sched.step()
             losses.append(float(loss))
+        ckpt = {"net": {k: v.detach().cpu() for k, v in net.state_dict().items()}, "train_size": list(train_size)}
+        torch.save(ckpt, run / "last.pth")
+        if epoch % args.val_every and epoch != args.epochs:
+            print(f"epoch {epoch:2d}: loss {np.mean(losses):.3f} [{time.time() - t0:.0f} s]")
+            continue
         vm = val_metrics(eval_net(net), synth, real, ocr, dev, margin)
         rows.append({"epoch": epoch, "note": "", "loss": float(np.mean(losses)), "lr": sched.get_last_lr()[0], **vm,
                      "seconds": round(time.time() - t0)})
         pd.DataFrame(rows).to_csv(run / "log.csv", index=False)
-        ckpt = {"net": {k: v.detach().cpu() for k, v in net.state_dict().items()}, "train_size": list(train_size)}
-        torch.save(ckpt, run / "last.pth")
         if vm["acc_synth"] > best[0]:
             best = (vm["acc_synth"], epoch)
             torch.save(ckpt, run / "best.pth")
