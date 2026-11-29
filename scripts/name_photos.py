@@ -43,7 +43,7 @@ def shooting_order(files: list[Path]) -> list[Path]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--who", required=True, choices=["A", "K", "L"], help="A = Alex, K = Kyna, L = Lexie")
+    ap.add_argument("--who", required=True, choices=["A", "K", "L"], help="A = Alex, K = Kyna, L = Yuxin Xie")
     ap.add_argument("--folder", required=True, help="folder with this session's photos")
     ap.add_argument("--start", type=int, help="first vehicle number (default: continue after the last one)")
     args = ap.parse_args()

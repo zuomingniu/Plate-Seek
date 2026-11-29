@@ -5,18 +5,19 @@
 Reads every data/own/labels_*.csv (full photos + 4 corners + text), crops each
 plate with a wide margin (default one plate size per side) at native resolution, keeps the corners relative to the crop,
 adds exposure time / ISO from capture_info.csv, and assigns train/val/test PER
-VEHICLE (default 60/20/20, fixed seed), so all photos of one car land in the same
-split. Writes data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
+VEHICLE (default 60/20/20, fixed seed, drawn separately per person), so all photos of
+one car land in the same split and one person's new data never moves another's.
+Writes data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
 """
 
 import argparse
-import random
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from alpr import data as D
+from alpr.own import split_vehicles
 
 
 def main() -> None:
@@ -41,11 +42,8 @@ def main() -> None:
     for ci in (D.data_root() / "own" / "raw").rglob("capture_info.csv"):
         for r in pd.read_csv(ci).to_dict("records"):
             info[Path(r.pop("file")).stem] = r
-    ids = sorted(set(labels["plate_id"].replace("", np.nan).fillna(labels["plate_text"])))
-    random.Random(args.seed).shuffle(ids)
-    n_train = round(len(ids) * args.split[0])
-    n_val = round(len(ids) * args.split[1])
-    split_of = {pid: ("train" if i < n_train else "val" if i < n_train + n_val else "test") for i, pid in enumerate(ids)}
+    ids = labels["plate_id"].replace("", np.nan).fillna(labels["plate_text"])
+    split_of = split_vehicles(ids, args.split, args.seed)  # per person: adding K / L never moves A's vehicles
 
     data_root = D.data_root()
     out_dir = data_root / "own_crops"

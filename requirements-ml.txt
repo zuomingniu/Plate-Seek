@@ -1,4 +1,4 @@
-# Learned methods (Zero-DCE++ and whatever Kyna / Lexie add). CPU wheels are enough,
+# Learned methods (Zero-DCE++ and whatever Kyna / Yuxin Xie add). CPU wheels are enough,
 # also for fine-tuning Zero-DCE++ (scripts/train_zero_dce.py). On CPU-only machines:
 #   pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
 # (torchvision must come from the same index as torch, otherwise onnx2torch fails to import)
