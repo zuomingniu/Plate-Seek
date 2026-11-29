@@ -144,3 +144,32 @@ def test_committed_notebooks_have_no_outputs():
     for nb in (Path(__file__).resolve().parents[1] / "notebooks").glob("*.ipynb"):
         cells = json.loads(nb.read_text(encoding="utf-8"))["cells"]
         assert not any(c.get("outputs") for c in cells), nb.name
+
+
+def test_estimate_motion_two_scales_long_blur():
+    """The half-resolution search finds blur beyond the full-resolution cepstrum's reach (45-68 px)."""
+    import cv2
+
+    from alpr.degrade import low_light
+    from alpr.methods.motion import estimate_motion
+
+    rng = np.random.default_rng(1)
+    base = cv2.resize((rng.random((64, 96, 3)) * 255).astype(np.uint8), (384, 256), interpolation=cv2.INTER_CUBIC)
+    for length, angle in [(15, 100), (33, 75), (45, 60), (60, 20), (68, 150)]:
+        b = motion_blur(base, np.random.default_rng(0), {}, length=length, angle=angle)
+        b = low_light(b, np.random.default_rng(0), {}, exposure=1.0, full_well=1000, read_noise=0.002)
+        est, ang, _ = estimate_motion(b, max_length=70, scales=(1, 2))
+        assert abs(est - length) <= max(1.5, 0.05 * length), (length, est)
+        assert min(abs(ang - angle), 180 - abs(ang - angle)) <= 6, (angle, ang)
+    for shape in [(40, 120, 3), (12, 30, 3)]:  # tiny crops must not raise
+        estimate_motion(np.full(shape, 100, np.uint8), max_length=70, scales=(1, 2))
+
+
+def test_long_psf_wiener_keeps_shape():
+    from alpr.methods.motion import wiener_deconvolve
+
+    rng = np.random.default_rng(2)
+    img = (rng.random((96, 288, 3)) * 255).astype(np.uint8)
+    psf = motion_psf(60, 45)
+    assert psf.shape == (63, 63) and abs(float(psf.sum()) - 1) < 1e-5
+    assert wiener_deconvolve(img, psf, 0.01).shape == img.shape
