@@ -8,6 +8,9 @@ Grid (Proposal Sec. 5.2): K from 1e-4 to 1e-1 on a log scale.
   blind   PSF length/angle estimated per image from the cepstrum; images whose cepstral peak is
           shallower than min_depth are left alone
   global  one PSF for every photo (real photos only): lengths 3-25 px, angles 0-150 deg
+  blind_sel  blind, but the deconvolved image is kept only where the OCR is strictly more confident on
+          it than on the original (as `select: {from: [none, <blind>], score: mean}` in a config does)
+--scales 1 2 adds the half-resolution cepstrum search for long blur (motion.wiener `scales`).
 Every variant is scored like the pipeline (the fixed OCR on the plate view): exact-match accuracy
 averaged over the blur conditions, ties broken by mean CER. Writes
 results/wiener_tuning/<experiment>_<split>_<time>/grid.csv, per_image.csv and best.json; copy the
@@ -37,7 +40,7 @@ from alpr.ocr import build_recognizer
 from alpr.pipeline import apply_degradations, expand_conditions, load_dataset, ocr_view
 
 KS = [1e-4, 3e-4, 1e-3, 3e-3, 1e-2, 3e-2, 1e-1]
-DEPTHS = [0, 3, 4, 5, 6, 7, 8]
+DEPTHS = [0, 3, 4, 5, 6, 7, 8, 10, 12]
 G_LENGTHS = [3, 5, 8, 12, 16, 20, 25]
 G_ANGLES = [0, 30, 60, 90, 120, 150]
 G_KS = [1e-3, 1e-2, 1e-1]
@@ -72,6 +75,7 @@ def main():
     ap.add_argument("--split", default="train", choices=["train", "val"])
     ap.add_argument("--limit", type=int, default=None, help="random fixed subset of plates (default: all)")
     ap.add_argument("--max-length", type=float, default=40.0, help="longest blur the estimate searches (px)")
+    ap.add_argument("--scales", type=int, nargs="+", default=[1], help="cepstrum scales (1 2 = two-scale)")
     ap.add_argument("--out", default=None)
     args = ap.parse_args()
 
@@ -96,7 +100,7 @@ def main():
             side = {"corners": None if s.corners is None else s.corners.copy()}
             img = apply_degradations(s.image, steps, rng, side)
             cor = side["corners"]
-            L, ang, depth = estimate_motion(img, max_length=args.max_length)
+            L, ang, depth = estimate_motion(img, max_length=args.max_length, scales=tuple(args.scales))
             variants = [("none", {}, ocr_view(img, cor, margin))]
             dv = ViewDeconvolver(img, cor, margin, pad)
             est_psf = motion_psf(L, ang)
@@ -110,17 +114,17 @@ def main():
                         psf = motion_psf(gl, ga)
                         for k in G_KS:
                             variants.append(("global", {"length": gl, "angle": ga, "k": k}, dv.deconvolve(psf, k)))
-            preds = rec([v[2] for v in variants])
-            for (fam, params, _), raw in zip(variants, preds):
+            preds = rec.predict([v[2] for v in variants])
+            for (fam, params, _), (raw, probs) in zip(variants, preds):
                 pred, gt = M.visible_pair(raw, s.plate_text, keep)
                 rows.append({"condition": label, "image_id": s.image_id, "family": fam, **params,
-                             "exact": M.exact_match(pred, gt), "cer": M.cer(pred, gt),
+                             "exact": M.exact_match(pred, gt), "cer": M.cer(pred, gt), "conf": float(np.mean(probs)),
                              "est_length": L, "est_angle": ang, "est_depth": depth,
                              "true_length": side.get("blur_length", np.nan), "true_angle": side.get("blur_angle", np.nan)})
     res = pd.DataFrame(rows)
 
     # blind with a confidence threshold: below min_depth the image is left alone (= the none row)
-    none = res[res.family == "none"][["condition", "image_id", "exact", "cer"]]
+    none = res[res.family == "none"][["condition", "image_id", "exact", "cer", "conf"]]
     blind = res[res.family == "blind"].merge(none, on=["condition", "image_id"], suffixes=("", "_none"))
     gated = []
     for md in DEPTHS:
@@ -130,7 +134,13 @@ def main():
         g["cer"] = np.where(use, g.cer, g.cer_none)
         g["min_depth"] = md
         g["deblurred"] = use
-        gated.append(g.drop(columns=["exact_none", "cer_none"]))
+        gated.append(g.drop(columns=["exact_none", "cer_none", "conf_none"]))
+    sel = blind.copy()  # confidence gate instead of the depth gate
+    use = sel.conf > sel.conf_none
+    sel["exact"] = np.where(use, sel.exact, sel.exact_none)
+    sel["cer"] = np.where(use, sel.cer, sel.cer_none)
+    sel["family"], sel["deblurred"] = "blind_sel", use
+    gated.append(sel.drop(columns=["exact_none", "cer_none", "conf_none"]))
     scored = pd.concat([res[res.family != "blind"], *gated], ignore_index=True)
 
     keys = [c for c in ["k", "min_depth", "length", "angle"] if c in scored]
@@ -147,7 +157,8 @@ def main():
     per_cond.to_csv(out / "grid_by_condition.csv", index=False)
     res.drop(columns=[]).to_csv(out / "per_image.csv", index=False)
 
-    best = {"config": args.config, "split": args.split, "plates": int(len(df)), "conditions": [c[0] for c in conditions]}
+    best = {"config": args.config, "split": args.split, "plates": int(len(df)), "conditions": [c[0] for c in conditions],
+            "max_length": args.max_length, "scales": args.scales}
     for fam, g in grid.groupby("family", sort=False):
         top = g.iloc[0]
         best[fam] = {k: (None if pd.isna(top[k]) else float(top[k])) for k in keys if k in top}

@@ -137,34 +137,66 @@ def blur_cepstrum(image: np.ndarray, tile: int = 256) -> np.ndarray:
     return np.fft.fftshift(np.real(np.fft.ifft2(0.5 * np.log(power / n + 1e-12))))
 
 
-def estimate_motion(image: np.ndarray, max_length: float = 40.0, min_length: float = 3.0, tile: int = 256,
-                    angle_step: float = 2.0) -> tuple[float, float, float]:
-    """Blind estimate of a linear motion PSF: (length px, angle deg, depth). Searches the cepstrum
-    for its most negative point on a polar grid (lags min_length..max_length, angles 0..180).
-    depth = how far that point lies below the other grid points, in robust standard deviations: a
-    confidence (on noisy synthetic blur, lengths of 15 px and more are usually found; 3-5 px rarely,
-    since the sinc zeros then sit at frequencies the noise fills in)."""
+def _dips(image: np.ndarray, lengths: np.ndarray, angles: np.ndarray, tile: int):
+    """Cepstrum sampled on a polar grid (lags `lengths` px, `angles` deg): (values, valid mask)."""
     c = blur_cepstrum(image, tile).astype(np.float32)
     cy, cx = c.shape[0] // 2, c.shape[1] // 2
-    lengths = np.arange(float(min_length), float(max_length) + 1e-9, 0.5)
-    angles = np.arange(0.0, 180.0, float(angle_step))
     th = np.deg2rad(angles)[:, None]
     xs = (cx + lengths[None, :] * np.cos(th)).astype(np.float32)
     ys = (cy - lengths[None, :] * np.sin(th)).astype(np.float32)
     big = float(np.abs(c).max()) * 10 + 1.0
     v = cv2.remap(c, xs, ys, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=big)
-    i, j = np.unravel_index(np.argmin(v), v.shape)
-    vals = v[v < big]
+    return v, v < big
+
+
+def _deepest(v: np.ndarray, ok: np.ndarray) -> tuple[int, int, float]:
+    """Most negative valid grid point and its depth below the others in robust standard deviations."""
+    vals = v[ok]
+    if vals.size == 0:
+        return 0, 0, 0.0
+    w = np.where(ok, v, np.inf)
+    i, j = np.unravel_index(np.argmin(w), w.shape)
     mad = float(np.median(np.abs(vals - np.median(vals)))) * 1.4826 + 1e-12
-    return float(lengths[j]), float(angles[i]), float((np.median(vals) - v[i, j]) / mad)
+    return int(i), int(j), float((np.median(vals) - v[i, j]) / mad)
+
+
+def estimate_motion(image: np.ndarray, max_length: float = 40.0, min_length: float = 3.0, tile: int = 256,
+                    angle_step: float = 2.0, scales: tuple = (1,), coarse_from: float = 8.0,
+                    fine_to: float = 32.0) -> tuple[float, float, float]:
+    """Blind estimate of a linear motion PSF: (length px, angle deg, depth). Searches the cepstrum
+    for its most negative point on a polar grid (lags min_length..max_length, angles 0..180).
+    depth = how far that point lies below the other grid points, in robust standard deviations: a
+    confidence (on noisy synthetic blur, lengths of 15 px and more are usually found; 3-5 px rarely,
+    since the sinc zeros then sit at frequencies the noise fills in).
+
+    scales=(1, 2) adds a search on a 2x downsampled copy for long blur (lags coarse_from..max_length,
+    in full-resolution px), where the full-resolution cepstrum loses the peak; the full-resolution
+    search then stops at fine_to. The deeper of the two wins. scales=(1,) is the original estimator."""
+    angles = np.arange(0.0, 180.0, float(angle_step))
+    two = 2 in tuple(scales)
+    best = None
+    fine_max = min(float(max_length), float(fine_to)) if two else float(max_length)
+    lengths = np.arange(float(min_length), fine_max + 1e-9, 0.5)
+    if lengths.size:
+        i, j, d = _deepest(*_dips(image, lengths, angles, tile))
+        best = (float(lengths[j]), float(angles[i]), d)
+    if two and max_length > coarse_from:
+        h, w = image.shape[:2]
+        small = cv2.resize(image, (max(1, w // 2), max(1, h // 2)), interpolation=cv2.INTER_AREA)
+        lags = np.arange(float(coarse_from) / 2, float(max_length) / 2 + 1e-9, 0.5)
+        i, j, d = _deepest(*_dips(small, lags, angles, max(16, tile // 2)))
+        if best is None or d > best[2]:
+            best = (float(2 * lags[j]), float(angles[i]), d)
+    return best if best is not None else (0.0, 0.0, 0.0)
 
 
 @register("motion.wiener")
 def wiener(image, aux, k: float = 0.01, estimate: bool = False, length: float | None = None, angle: float = 0.0,
-           max_length: float = 40.0, min_depth: float = 0.0, tile: int = 256, **_):
+           max_length: float = 40.0, min_depth: float = 0.0, tile: int = 256, scales: tuple = (1,), **_):
     """Wiener deconvolution with a linear motion PSF; the PSF is the first that applies:
     aux["psf"]       the true PSF (config `oracle: [psf]`; synthetic blur only, an upper bound)
-    estimate=True    per-image length/angle from the cepstrum (estimate_motion), blind; if the
+    estimate=True    per-image length/angle from the cepstrum (estimate_motion; scales=[1, 2] adds the
+                     half-resolution search for long blur), blind; if the
                      cepstral peak is shallower than `min_depth` the image is returned unchanged
     length / angle   one fixed global PSF (e.g. chosen by grid search on the train split)
     otherwise        the image is returned unchanged.
@@ -172,7 +204,7 @@ def wiener(image, aux, k: float = 0.01, estimate: bool = False, length: float | 
     if aux.get("psf") is not None:
         psf = np.asarray(aux["psf"], np.float64)
     elif estimate:
-        L, a, depth = estimate_motion(image, max_length=max_length, tile=tile)
+        L, a, depth = estimate_motion(image, max_length=max_length, tile=tile, scales=tuple(scales))
         aux["est_length"], aux["est_angle"], aux["est_depth"] = L, a, depth
         if depth < float(min_depth):
             aux["deblurred"] = False
