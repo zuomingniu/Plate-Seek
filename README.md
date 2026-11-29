@@ -8,7 +8,7 @@ UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类�
 
 | 退化 | 负责人 | 代码 | 状态（11/25） |
 |---|---|---|---|
-| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | Wiener（真实 PSF / 倒谱估计 / 全局 PSF）、NAFNet（GoPro 预训练 / 微调），val 结果：[`docs/motion_results.md`](docs/motion_results.md)；test 未跑 |
+| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | 完成，test 已锁定：[`docs/motion_results.md`](docs/motion_results.md)（Wiener 两尺度估计 + 置信门、NAFNet 3–60 px 微调） |
 | 透视畸变 | Yuxin Xie | `src/alpr/methods/geometry.py`，合成退化加在 `src/alpr/degrade.py` | 分支 `feat/lexie-perspective`，还没有提交 |
 | 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | 完成，test 已锁定：[`docs/lowlight_results.md`](docs/lowlight_results.md) |
 
@@ -300,7 +300,9 @@ data/
 | `configs/final_lowlight.yaml` | v1：全部低光方法（含 Zero-DCE++）锁定后的对比，test 已跑一次。结果：[`docs/lowlight_results.md`](docs/lowlight_results.md) | Alex |
 | `configs/lowlight_v2.yaml` | v2：在 v1 上加"按 OCR 置信度挑版本"，只在 val 上迭代 | Alex |
 | `configs/motion.yaml` / `real_motion.yaml` | 合成运动模糊（5 / 15 / 25 px + 噪声）/ 自采模糊照片，只有 `none` | Kyna |
-| `configs/motion_compare.yaml` / `real_motion_compare.yaml` | 上面两个 + Wiener、NAFNet（Wiener 参数用 `scripts/tune_wiener.py` 在 train 上选）。结果：[`docs/motion_results.md`](docs/motion_results.md) | Kyna |
+| `configs/motion_compare.yaml` / `real_motion_compare.yaml` | 上面两个 + Wiener、NAFNet（Wiener 参数用 `scripts/tune_wiener.py` 在 train 上选），第一轮（11/19） | Kyna |
+| `configs/motion_long.yaml` / `motion_long_compare.yaml` / `real_motion_long_compare.yaml` | 第二轮（11/28）：长度加到 40 / 60 px，加两尺度 Wiener + 置信门、NAFNet 3–60 px、`motion_v2`，只在 val 上 | Kyna |
+| `configs/final_motion.yaml` / `final_motion_real.yaml` | 锁定后的对比，test 已跑一次。结果：[`docs/motion_results.md`](docs/motion_results.md) | Kyna |
 | `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Yuxin Xie |
 
 ```
