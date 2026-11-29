@@ -103,3 +103,44 @@ def test_estimate_motion():
     aux = {}
     out = get_method("motion.wiener")(tex, aux, estimate=True, min_depth=1e9)  # never confident enough
     assert np.array_equal(out, tex) and aux["deblurred"] is False and "est_length" in aux
+
+
+MOTION_CONFIGS = ["motion.yaml", "motion_compare.yaml", "real_motion.yaml", "real_motion_compare.yaml"]
+
+
+@pytest.mark.parametrize("name", MOTION_CONFIGS)
+def test_motion_configs_use_real_methods_and_params(name):
+    """Every step names a registered method and only parameters its function accepts: the methods
+    swallow unknown keywords (**_), so a typo would otherwise run defaults under a config that says otherwise."""
+    import inspect
+    from pathlib import Path
+
+    from alpr.config import load_config
+    from alpr.pipeline import normalize_methods
+
+    cfg = load_config(Path(__file__).resolve().parents[1] / "configs" / name)
+    assert "none" in cfg["methods"]
+    for method, spec in normalize_methods(cfg["methods"], cfg.get("oracle", [])).items():
+        for step in spec["steps"]:
+            assert step["name"] in available_methods(), (method, step["name"])
+            sig = inspect.signature(get_method(step["name"]))
+            known = {p for p in sig.parameters if p not in ("image", "aux", "_")}
+            unknown = set(step.get("params") or {}) - known
+            assert not unknown, (method, step["name"], unknown)
+    for sel, spec in (cfg.get("select") or {}).items():
+        assert spec.get("from") and set(spec["from"]) <= set(cfg["methods"]), sel
+
+
+def test_wiener_registered():
+    assert "motion.wiener" in available_methods()
+
+
+def test_committed_notebooks_have_no_outputs():
+    """Executed notebooks show our own plates unmasked; only clean notebooks go to GitHub
+    (keep executed copies under results/figures/, which git ignores)."""
+    import json
+    from pathlib import Path
+
+    for nb in (Path(__file__).resolve().parents[1] / "notebooks").glob("*.ipynb"):
+        cells = json.loads(nb.read_text(encoding="utf-8"))["cells"]
+        assert not any(c.get("outputs") for c in cells), nb.name
