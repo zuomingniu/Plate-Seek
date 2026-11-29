@@ -14,6 +14,12 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
+import yaml
+
+
+def split_of(run: Path) -> str:
+    return yaml.safe_load((run / "config_resolved.yaml").read_text())["dataset"]["split"]
+
 
 METHODS = {  # name in the configs -> label, short bar label, colour, line style
     "none": ("No processing", "None", "#7f7f7f", "-"),
@@ -43,14 +49,14 @@ def main(synth: Path, real: Path, out: Path) -> None:
                        color=color, ls=ls)
     n = int(s["n"].iloc[0])
     a.set(xlabel="Blur length (px)", ylabel="Plates read fully right (%)", xticks=sorted(s["L"].unique()),
-          title=f"Synthetic blur, UC3M-LP val ({n} plates per length)", ylim=(0, 100))
+          title=f"Synthetic blur, UC3M-LP {split_of(synth)} ({n} plates per length)", ylim=(0, 100))
     a.legend(fontsize=7.5, loc="lower left")
     ms = [m for m in REAL if m in r.index] if "wiener_sel" in r.index else [m for m in REAL_R1 if m in r.index]
     acc = 100 * r.loc[ms, "exact_acc"]
     lo, hi = acc - 100 * r.loc[ms, "acc_ci_lo"], 100 * r.loc[ms, "acc_ci_hi"] - acc
     b.bar(range(len(ms)), acc, yerr=[lo, hi], capsize=3, color=[METHODS[m][2] for m in ms])
     b.set_xticks(range(len(ms)), [METHODS[m][1] for m in ms], fontsize=8)
-    b.set(ylim=(0, 100), title=f"Own blurred photos, val ({int(r['n'].iloc[0])} photos)")
+    b.set(ylim=(0, 100), title=f"Own blurred photos, {split_of(real)} ({int(r['n'].iloc[0])} photos)")
     for i, v in enumerate(acc):
         b.text(i, 2, f"{v:.0f}", ha="center", color="white", fontsize=9)
     fig.tight_layout()
