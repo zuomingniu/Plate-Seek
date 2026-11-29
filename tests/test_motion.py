@@ -105,7 +105,8 @@ def test_estimate_motion():
     assert np.array_equal(out, tex) and aux["deblurred"] is False and "est_length" in aux
 
 
-MOTION_CONFIGS = ["motion.yaml", "motion_compare.yaml", "real_motion.yaml", "real_motion_compare.yaml"]
+MOTION_CONFIGS = ["motion.yaml", "motion_compare.yaml", "real_motion.yaml", "real_motion_compare.yaml",
+                  "motion_long.yaml", "motion_long_compare.yaml", "real_motion_long_compare.yaml"]
 
 
 @pytest.mark.parametrize("name", MOTION_CONFIGS)

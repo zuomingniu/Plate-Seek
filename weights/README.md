@@ -15,3 +15,4 @@
 |---|---|---|
 | `nafnet_gopro_width32.pth` | motion.nafnet（默认） | NAFNet 官方 GoPro width-32 权重（MIT），68.7 MB：`gdown 1Fr2QadtDCEXg6iwWX8OzeZLbHOx2t5Bj -O weights/nafnet_gopro_width32.pth`（链接在 github.com/megvii-research/NAFNet 的 readme） |
 | `nafnet_ft.pth` | motion.nafnet, `weights:` | `scripts/train_nafnet.py`（合成运动模糊微调，`best.pth`，按合成 val 准确率选轮） |
+| `nafnet_ft60.pth` | motion.nafnet, `weights:` | `scripts/train_nafnet.py --blur-length 3 60 --blur-short 25 0.5 --val-config configs/motion_long.yaml --epochs 60 --val-every 2`（模糊 3–60 px，`best.pth`，按合成 val 5 个长度的平均准确率选轮） |
