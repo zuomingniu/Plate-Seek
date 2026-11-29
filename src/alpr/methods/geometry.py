@@ -1,4 +1,4 @@
-"""Perspective distortion. Owner: Lexie (Yuxin Xie).   Proposal Sec. 3.2 / 5.3
+"""Perspective distortion. Owner: Yuxin Xie.   Proposal Sec. 3.2 / 5.3
 
 Empty on purpose: write your methods here. Interface (same for every method):
 
