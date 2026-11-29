@@ -1,4 +1,5 @@
-# Kyna. Real blurred photos from our own captures (no synthetic degradation). Template: fill in.
+# Kyna. Real blurred photos from our own captures (no synthetic degradation): the `none` baseline.
+# Methods: configs/real_motion_compare.yaml. lowlight+blur = Alex's night frames (only once they are in own_crops.csv).
 extends: common.yaml
 experiment: motion_real
 dataset:

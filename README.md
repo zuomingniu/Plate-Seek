@@ -8,7 +8,7 @@ UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类�
 
 | 退化 | 负责人 | 代码 | 状态（11/25） |
 |---|---|---|---|
-| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | Wiener、NAFNet 在分支 `feat/kyna-motion`，待发 PR 合并 |
+| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | Wiener（真实 PSF / 倒谱估计 / 全局 PSF）、NAFNet（GoPro 预训练 / 微调），val 结果：[`docs/motion_results.md`](docs/motion_results.md)；test 未跑 |
 | 透视畸变 | Yuxin Xie | `src/alpr/methods/geometry.py`，合成退化加在 `src/alpr/degrade.py` | 分支 `feat/lexie-perspective`，还没有提交 |
 | 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | 完成，test 已锁定：[`docs/lowlight_results.md`](docs/lowlight_results.md) |
 
@@ -97,7 +97,7 @@ python scripts/demo.py --zero-dce
 |---|---|---|---|
 | `c` | 干净参考 | 正对车牌、拿稳、对焦清楚，全部字符肉眼能读 | Kyna、Yuxin Xie |
 | `p` | 斜视 | 站到车的左前方或右前方，使视线与车牌法线大约成 15°、30°、45°、60°，几个角度轮流拍；也可以举高手机俯拍。拿稳，不要模糊 | Kyna、Yuxin Xie |
-| `b` | 运动模糊 | **待 Kyna 确定**（原计划：快门 1/15–1/30 秒，拍的同时手机横向移动）。Kyna 定好后更新这一行 | Kyna、Yuxin Xie |
+| `b` | 运动模糊 | 手机自动曝光（实际快门多为 1/120 秒，少数 1/40 秒），按快门的同时手机横向移动；车牌字符要糊但还能看出大致形状 | Kyna、Yuxin Xie |
 | `bp` | 模糊+斜视 | 斜视的位置加上模糊的拍法 | Kyna、Yuxin Xie |
 
 夜间的低光类型（`l`、`lb`、`lp`、`lbp`）来自视频截帧，拍法见 2.10。
@@ -299,7 +299,8 @@ data/
 | `configs/tune_lowlight.yaml` | 传统方法参数搜索（只用 train） | Alex |
 | `configs/final_lowlight.yaml` | v1：全部低光方法（含 Zero-DCE++）锁定后的对比，test 已跑一次。结果：[`docs/lowlight_results.md`](docs/lowlight_results.md) | Alex |
 | `configs/lowlight_v2.yaml` | v2：在 v1 上加"按 OCR 置信度挑版本"，只在 val 上迭代 | Alex |
-| `configs/motion.yaml` / `real_motion.yaml` | 模板，只有 `none` | Kyna |
+| `configs/motion.yaml` / `real_motion.yaml` | 合成运动模糊（5 / 15 / 25 px + 噪声）/ 自采模糊照片，只有 `none` | Kyna |
+| `configs/motion_compare.yaml` / `real_motion_compare.yaml` | 上面两个 + Wiener、NAFNet（Wiener 参数用 `scripts/tune_wiener.py` 在 train 上选）。结果：[`docs/motion_results.md`](docs/motion_results.md) | Kyna |
 | `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Yuxin Xie |
 
 ```

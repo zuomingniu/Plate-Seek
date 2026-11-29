@@ -22,14 +22,16 @@ from pptx.util import Emu, Inches, Pt
 REPO, FIGS, OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 
 # ---------------------------------------------------------------- data
-def latest(pattern):
-    runs = sorted(REPO.glob(pattern))
-    assert runs, pattern
-    return runs[-1]
+def latest(exp):
+    """Newest finished run of `exp` by summary.csv mtime, in both layouts (results/<exp>/<time>/ and
+    results/<exp>_<time>_<commit>/); folder names do not sort by age (two time zones)."""
+    runs = [p.parent for pat in (f"results/{exp}/*/summary.csv", f"results/{exp}_*/summary.csv") for p in REPO.glob(pat)]
+    assert runs, exp
+    return max(runs, key=lambda p: (p / "summary.csv").stat().st_mtime)
 
 
-SYN = latest("results/motion_synthetic_compare/*/")
-REAL = latest("results/motion_real_compare/*/")
+SYN = latest("motion_synthetic_compare")
+REAL = latest("motion_real_compare")
 syn = pd.read_csv(SYN / "summary.csv")
 syn["L"] = syn.condition.str.split("=").str[1].astype(int)
 syn_t = pd.read_csv(SYN / "tests_vs_none.csv")
