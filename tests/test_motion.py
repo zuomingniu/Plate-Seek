@@ -106,7 +106,8 @@ def test_estimate_motion():
 
 
 MOTION_CONFIGS = ["motion.yaml", "motion_compare.yaml", "real_motion.yaml", "real_motion_compare.yaml",
-                  "motion_long.yaml", "motion_long_compare.yaml", "real_motion_long_compare.yaml"]
+                  "motion_long.yaml", "motion_long_compare.yaml", "real_motion_long_compare.yaml",
+                  "final_motion.yaml", "final_motion_real.yaml"]
 
 
 @pytest.mark.parametrize("name", MOTION_CONFIGS)

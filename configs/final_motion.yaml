@@ -1,0 +1,25 @@
+# Kyna. Locked motion-blur comparison, synthetic blur on UC3M-LP day TEST plates. Run on the test split ONCE.
+# Every setting below was chosen on train (Wiener) or val (NAFNet epoch, the two round-2 rules), see
+# docs/motion_results.md; nothing was changed after looking at test.
+#
+#   python scripts/run_experiment.py --config configs/final_motion.yaml --split test --run-dir results/final_motion_synth_test
+#   python scripts/run_experiment.py --config configs/final_motion_real.yaml --split test --run-dir results/final_motion_real_test
+#   python scripts/report_motion.py results/final_motion_synth_test results/final_motion_real_test \
+#       --main wiener_sel nafnet_gopro nafnet_ft60 motion_v2_ft60 --bound wiener_oracle --out results/final_motion_report
+#
+# Main comparisons (the Holm family, each vs `none`, exact McNemar, Holm within each blur length and within
+# "own: all blurred"): wiener_sel (method 1), nafnet_gopro (common learned method), nafnet_ft60 (method 2),
+# motion_v2_ft60 (combination). Secondary: Wilcoxon on CER, same family. Upper bound: wiener_oracle.
+# Ablations (raw p-values, no claims): wiener_2s (no gate), wiener_blind and nafnet_ft (the 11/19 settings).
+extends: motion_long.yaml
+experiment: final_motion
+methods:
+  wiener_oracle: {oracle: [psf], steps: [{name: motion.wiener, params: {k: 0.01}}]}                    # upper bound
+  wiener_2s: [{name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}]  # ablation + candidate
+  wiener_blind: [{name: motion.wiener, params: {estimate: true, k: 0.01, min_depth: 4}}]              # ablation (11/19)
+  nafnet_gopro: [{name: motion.nafnet}]                                                               # main
+  nafnet_ft: [{name: motion.nafnet, params: {weights: weights/nafnet_ft.pth}}]                        # ablation (3-25 px)
+  nafnet_ft60: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}]                    # main (3-60 px)
+select:   # per image, the candidate the OCR is most confident about; ties go to the first (none)
+  wiener_sel: {from: [none, wiener_2s], score: mean}                                                  # main, method 1
+  motion_v2_ft60: {from: [none, wiener_2s, nafnet_ft60], score: mean}                                 # main

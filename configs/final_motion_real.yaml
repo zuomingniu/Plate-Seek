@@ -1,0 +1,17 @@
+# Kyna. Locked motion-blur comparison on our own blurred photos (TEST split: 60 photos, 15 cars). Run ONCE.
+# Commands, main comparisons and Holm family: see configs/final_motion.yaml. Wiener settings from the train split
+# of our photos (results/wiener_tuning/motion_real_train_20261128-221333); NAFNet weights as in final_motion.yaml.
+# The Holm family is "own: all blurred"; the per-artifact tables are descriptive only.
+# wiener_global (one PSF for every photo, 11/19 setting) is an ablation here.
+extends: real_motion.yaml
+experiment: final_motion_real
+methods:
+  wiener_2s: [{name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}]  # ablation + candidate
+  wiener_blind: [{name: motion.wiener, params: {estimate: true, k: 0.03, min_depth: 5}}]              # ablation (11/19)
+  wiener_global: [{name: motion.wiener, params: {length: 5, angle: 90, k: 0.1}}]                      # ablation (11/19)
+  nafnet_gopro: [{name: motion.nafnet}]                                                               # main
+  nafnet_ft: [{name: motion.nafnet, params: {weights: weights/nafnet_ft.pth}}]                        # ablation (3-25 px)
+  nafnet_ft60: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}]                    # main (3-60 px)
+select:
+  wiener_sel: {from: [none, wiener_2s], score: mean}                                                  # main, method 1
+  motion_v2_ft60: {from: [none, wiener_2s, nafnet_ft60], score: mean}                                 # main
