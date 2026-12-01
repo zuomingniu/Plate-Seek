@@ -60,3 +60,40 @@ def test_split_per_person_is_stable():
     assert {p: more[p] for p in a} == expected
     k = [s for p, s in more.items() if p.startswith("K")]
     assert (k.count("train"), k.count("val"), k.count("test")) == (60, 20, 20)
+
+
+def test_prepare_own_skip_missing(tmp_path):
+    """A labelled image that is missing stops prepare_own.py unless --skip-missing; with it the row is
+    left out, but its vehicle still takes its place in the split, so the other vehicles keep theirs."""
+    import os
+    import subprocess
+    import sys
+
+    import cv2
+    import pandas as pd
+
+    from alpr.data import repo_root
+    from alpr.own import split_vehicles
+
+    raw = tmp_path / "own" / "raw" / "A"
+    raw.mkdir(parents=True)
+    rows = []
+    for i in range(1, 11):
+        vid = f"A{i:03d}"
+        if i != 3:  # A003's frame is missing
+            cv2.imwrite(str(raw / f"{vid}_l.png"), np.full((60, 120, 3), 128, np.uint8))
+        rows.append({"image_id": f"own_{vid}_l", "path": f"own/raw/A/{vid}_l.png", "plate_text": f"TXT{i:03d}",
+                     "plate_id": vid, "split": "", "source": "own", "artifact": "lowlight", "severity": "",
+                     "corners": "40 20 80 20 80 40 40 40"})
+    pd.DataFrame(rows).to_csv(tmp_path / "own" / "labels_A.csv", index=False)
+    env = {**os.environ, "ALPR_DATA_ROOT": str(tmp_path)}
+    cmd = [sys.executable, str(repo_root() / "scripts" / "prepare_own.py")]
+    stop = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    assert stop.returncode != 0 and "missing" in stop.stderr
+    assert not (tmp_path / "manifests" / "own_crops.csv").exists() and not (tmp_path / "own_crops").exists()
+    ok = subprocess.run(cmd + ["--skip-missing"], env=env, capture_output=True, text=True)
+    assert ok.returncode == 0, ok.stderr
+    m = pd.read_csv(tmp_path / "manifests" / "own_crops.csv", dtype=str)
+    assert len(m) == 9 and "own_A003_l" not in set(m.image_id)
+    expected = split_vehicles([f"A{i:03d}" for i in range(1, 11)])
+    assert dict(zip(m.plate_id, m.split)) == {k: v for k, v in expected.items() if k != "A003"}

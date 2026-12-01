@@ -27,6 +27,9 @@ def main() -> None:
                     help="crop margin as a fraction of plate size (wide; the pipeline crops to box + 25%% before the OCR)")
     ap.add_argument("--split", nargs=3, type=float, default=[0.6, 0.2, 0.2], metavar=("TRAIN", "VAL", "TEST"))
     ap.add_argument("--seed", type=int, default=253)
+    ap.add_argument("--skip-missing", action="store_true",
+                    help="skip (and list) label rows whose image file is missing instead of stopping; "
+                         "they still count in the split, so nobody's vehicles move")
     args = ap.parse_args()
 
     paths = [Path(p) for p in args.labels] if args.labels else sorted((D.data_root() / "own").glob("labels*.csv"))
@@ -47,6 +50,13 @@ def main() -> None:
 
     data_root = D.data_root()
     out_dir = data_root / "own_crops"
+    missing = [r.image_id for r in labels.itertuples(index=False) if not D.resolve_data(r.path).exists()]
+    if missing and not args.skip_missing:
+        raise SystemExit(f"{len(missing)} labelled images are missing (first: {missing[:5]}); copy them from the "
+                         "Drive, or rerun with --skip-missing to leave them out (their split stays reserved)")
+    if missing:
+        print(f"skipping {len(missing)} rows with no image file: {' '.join(missing)}")
+        labels = labels[~labels["image_id"].isin(missing)]  # after split_vehicles: their split stays reserved
     rows = []
     for r in labels.itertuples(index=False):
         src = D.resolve_data(r.path)

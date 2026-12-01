@@ -189,7 +189,8 @@ python scripts/prepare_own.py
 | 配置 | 用到的自采类型 | 负责人 |
 |---|---|---|
 | `configs/real_lowlight.yaml` | 全部（白天照片和夜间视频帧混在一起，方法自己判断要不要处理），加 UC3M-LP 白天和夜间 | Alex |
-| `configs/real_motion.yaml` | `blur`、`blur+perspective`、`lowlight+blur` | Kyna |
+| `configs/real_motion.yaml` | `blur`、`blur+perspective` | Kyna |
+| `configs/mix_real.yaml` | `lowlight+blur`（低光 + 模糊串联） | Kyna |
 | `configs/real_geometry.yaml` | 全部，加 UC3M-LP | Yuxin Xie |
 
 配置里的 `dataset.artifacts` 决定用哪些类型，各人可以自己改。
