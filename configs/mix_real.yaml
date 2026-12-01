@@ -1,0 +1,58 @@
+# Kyna, 12/1. Combined artifacts, low light + motion blur: Alex's real night+blur video frames (own_crops.csv,
+# artifact lowlight+blur; the 3 frames that are also oblique stay out). Synthetic twin: configs/mix.yaml.
+# Team rule (collaboration doc, sec. 3): every person's best single-artifact config is chained unchanged, the
+# processing order is chosen on val only, test is run once after the lock. Nothing below is trained or tuned here:
+# low-light settings = configs/final_lowlight.yaml + lowlight_v2.yaml (Alex, locked 11/15),
+# motion settings = configs/final_motion(_real).yaml (Kyna, locked ac843c6; identical in both).
+#
+# RULES, fixed before the val run (12/1):
+#  1. Order per deblur method (Wiener, NAFNet): the order whose mean whole-plate accuracy over the 8 DARK synthetic
+#     val conditions of configs/mix.yaml (exposure 0.1 and 0.03, all four blur lengths) is higher. An exact tie goes
+#     to the team default, deblur -> enhance.
+#  2. The same orders are used here; real val (20 frames) is reported for both orders but decides nothing.
+#  3. mix_v1 = confidence selection over [none, nac, wiener_2s, nafnet_ft60, chosen Wiener chain, chosen NAFNet
+#     chain] (score mean, ties to the earlier one); the pool is not grown (Alex, lowlight_v2.yaml: more candidates =
+#     more confident mistakes). The four mix_v1_* below are the four possible pools; the lock keeps one.
+#  4. Final Holm family (each vs none, exact McNemar): ll_v2, motion_v2_ft60, the chosen Wiener chain, the chosen
+#     NAFNet chain, mix_v1; Holm within each synthetic condition and within the real group.
+#
+#   python scripts/run_experiment.py --config configs/mix_real.yaml --run-dir results/val_mix_real_<commit>
+extends: common.yaml
+experiment: mix_real
+degradation: null
+dataset:
+  manifest: manifests/own_crops.csv
+  artifacts: [lowlight+blur]
+methods:
+  none: []
+  # low light (Alex, final_lowlight.yaml)
+  gamma: [{name: lowlight.gamma, params: {gamma: 0.6}}]
+  clahe: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 8}}]
+  nac: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]                       # Alex method 1
+  zero_dce: [{name: lowlight.zero_dce, params: {work_height: 64}}]
+  zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]
+  # motion (Kyna, final_motion.yaml)
+  wiener_2s: [{name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}]
+  nafnet_ft60: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}]           # Kyna method 2
+  # chains, deblur -> enhance (team default order)
+  wiener_nac:
+    - {name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+  nafnet_nac:
+    - {name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+  # chains, enhance -> deblur
+  nac_wiener:
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+    - {name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}
+  nac_nafnet:
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+    - {name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}
+select:
+  ll_v2: {from: [none, gamma, clahe, nac, zero_dce, zero_dce_zeroref], score: mean}   # Alex v2 (best low-light single)
+  wiener_sel: {from: [none, wiener_2s], score: mean}                                  # Kyna method 1
+  motion_v2_ft60: {from: [none, wiener_2s, nafnet_ft60], score: mean}                 # best motion single
+  mix_v1_dn_dn: {from: [none, nac, wiener_2s, nafnet_ft60, wiener_nac, nafnet_nac], score: mean}
+  mix_v1_dn_nd: {from: [none, nac, wiener_2s, nafnet_ft60, wiener_nac, nac_nafnet], score: mean}
+  mix_v1_nd_dn: {from: [none, nac, wiener_2s, nafnet_ft60, nac_wiener, nafnet_nac], score: mean}
+  mix_v1_nd_nd: {from: [none, nac, wiener_2s, nafnet_ft60, nac_wiener, nac_nafnet], score: mean}

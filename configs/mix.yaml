@@ -1,0 +1,27 @@
+# Kyna, 12/1. Combined artifacts, synthetic: UC3M-LP day plates, motion blur then low light (blur happens during the
+# exposure, then sensor noise; Proposal Eq. 1 + 6). Methods, rules and Holm family: configs/mix_real.yaml (header).
+# Upper bounds (true PSF, not a method): wiener_oracle, wiener_oracle_nac.
+#
+#   python scripts/run_experiment.py --config configs/mix.yaml --limit 150 --run-dir results/val_mix_synth_<commit>
+extends: mix_real.yaml
+experiment: mix_synthetic
+dataset:
+  manifest: manifests/uc3m_crops.csv
+  artifacts: [day]
+degradation:
+  - name: motion_blur
+    params:
+      length: [5, 15, 25, 40]
+      angle: {uniform: [0, 180]}
+  - name: low_light
+    params:
+      exposure: [1.0, 0.1, 0.03]
+      full_well: 1000
+      read_noise: 0.002
+methods:
+  wiener_oracle: {oracle: [psf], steps: [{name: motion.wiener, params: {k: 0.01}}]}
+  wiener_oracle_nac:
+    oracle: [psf]
+    steps:
+      - {name: motion.wiener, params: {k: 0.01}}
+      - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
