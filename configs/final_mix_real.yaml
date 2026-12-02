@@ -1,0 +1,51 @@
+# Kyna, 12/1. LOCKED combined low light + motion config (real: Alex's night+blur frames). Run on the test split ONCE.
+# Chosen on val by the rules in configs/mix_real.yaml (fixed before the val run, b2339c8), results/val_mix_*_b2339c8:
+#   rule 1, mean whole-plate accuracy over the 8 dark synthetic val conditions (150 plates):
+#     Wiener: deblur->enhance 46.0 vs enhance->deblur 44.8;  NAFNet: deblur->enhance 62.2 vs enhance->deblur 49.5
+#   -> both chains deblur -> enhance (also the team default); mix_v1 = the dn_dn pool. Nothing else changed.
+# Holm family (each vs none, exact McNemar; Holm within each synthetic condition and within the real group):
+#   ll_v2, motion_v2_ft60, wiener_nac, nafnet_nac, mix_v1.
+# Secondary (raw p): every method vs ll_v2 and vs motion_v2_ft60. Ablations (raw p, no claims): the other singles,
+# the enhance->deblur chains. Upper bounds (synthetic): wiener_oracle, wiener_oracle_nac.
+#
+#   python scripts/run_experiment.py --config configs/final_mix.yaml --split test --run-dir results/final_mix_synth_test
+#   python scripts/run_experiment.py --config configs/final_mix_real.yaml --split test --run-dir results/final_mix_real_test
+#   python scripts/report_motion.py results/final_mix_synth_test results/final_mix_real_test \
+#       --main ll_v2 motion_v2_ft60 wiener_nac nafnet_nac mix_v1 --bound wiener_oracle wiener_oracle_nac \
+#       --vs ll_v2 motion_v2_ft60 --out results/final_mix_report
+extends: common.yaml
+experiment: final_mix_real
+degradation: null
+dataset:
+  manifest: manifests/own_crops.csv
+  artifacts: [lowlight+blur]
+methods:
+  none: []
+  # low light (Alex, final_lowlight.yaml)
+  gamma: [{name: lowlight.gamma, params: {gamma: 0.6}}]
+  clahe: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 8}}]
+  nac: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]                       # Alex method 1
+  zero_dce: [{name: lowlight.zero_dce, params: {work_height: 64}}]
+  zero_dce_zeroref: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]
+  # motion (Kyna, final_motion.yaml)
+  wiener_2s: [{name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}]
+  nafnet_ft60: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}]           # Kyna method 2
+  # chains, deblur -> enhance (team default order)
+  wiener_nac:
+    - {name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+  nafnet_nac:
+    - {name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+  # chains, enhance -> deblur
+  nac_wiener:
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+    - {name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}
+  nac_nafnet:
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+    - {name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}
+select:
+  ll_v2: {from: [none, gamma, clahe, nac, zero_dce, zero_dce_zeroref], score: mean}   # Alex v2 (best low-light single)
+  wiener_sel: {from: [none, wiener_2s], score: mean}                                  # Kyna method 1
+  motion_v2_ft60: {from: [none, wiener_2s, nafnet_ft60], score: mean}                 # best motion single
+  mix_v1: {from: [none, nac, wiener_2s, nafnet_ft60, wiener_nac, nafnet_nac], score: mean}   # combined
