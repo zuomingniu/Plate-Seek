@@ -1,0 +1,35 @@
+# Alex, 12/1. Sensitivity of the locked low-light settings (final_lowlight.yaml) to the two scale
+# parameters the proposal said we would tune (Sec. 4.3): CLAHE tile grid (4/8/16) and the
+# Zero-DCE++ curve-estimation height (work_height 32/64/128/256; full resolution runs out of
+# memory on the large UC3M-LP crops). VALIDATION ONLY: the locked configuration and its test
+# results are NOT changed; this only shows how far the locked values (tile 8, work_height 64)
+# are from the best value on val. Results: docs/lowlight_results.md, Sec. 5.
+# Other settings as common.yaml (same OCR, seed, crop margin as the locked runs).
+# Real val: UC3M-LP day val (341) + own night val (97); UC3M-LP night is excluded because every
+# night plate is test data. Synthetic val: 100 UC3M-LP day val plates darkened as in the test sweep.
+#   python scripts/run_experiment.py --config configs/lowlight_sensitivity.yaml --run-dir results/sens_real
+#   python scripts/run_experiment.py --config configs/lowlight_sensitivity.yaml --limit 100 --run-dir results/sens_synth \
+#       --set "dataset.manifest=[manifests/uc3m_crops.csv]" "dataset.artifacts=[day]" \
+#       "degradation=[{name: low_light, params: {exposure: [1.0, 0.3, 0.1, 0.03], full_well: 1000, read_noise: 0.002}}]"
+extends: common.yaml
+experiment: lowlight_sensitivity
+dataset:
+  manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
+  artifacts: [day, lowlight, lowlight+blur, lowlight+perspective, lowlight+blur+perspective]
+  split: val
+methods:
+  none: []
+  clahe_t4: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 4}}]
+  clahe_t8: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 8}}]            # locked
+  clahe_t16: [{name: lowlight.clahe, params: {clip_limit: 1.5, tile: 16}}]
+  nac_t4: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1, tile: 4}}]
+  nac_t8: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1, tile: 8}}]   # locked (method 1)
+  nac_t16: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1, tile: 16}}]
+  zdce_h32: [{name: lowlight.zero_dce, params: {work_height: 32}}]
+  zdce_h64: [{name: lowlight.zero_dce, params: {work_height: 64}}]                  # locked
+  zdce_h128: [{name: lowlight.zero_dce, params: {work_height: 128}}]
+  zdce_h256: [{name: lowlight.zero_dce, params: {work_height: 256}}]
+  zref_h32: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 32}}]
+  zref_h64: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 64}}]   # locked (method 2)
+  zref_h128: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 128}}]
+  zref_h256: [{name: lowlight.zero_dce, params: {weights: weights/zero_dce_zeroref.pth, work_height: 256}}]
