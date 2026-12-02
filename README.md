@@ -11,7 +11,7 @@ UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类�
 | 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | 完成，test 已锁定：[`docs/motion_results.md`](docs/motion_results.md)（Wiener 两尺度估计 + 置信门、NAFNet 3–60 px 微调） |
 | 透视畸变 | Yuxin Xie | 独立脚本 `scripts/perspective/`，说明 [`docs/perspective/`](docs/perspective/README.md)；共享流水线里的透视退化和角点校正在 `src/alpr/degrade.py`、`src/alpr/methods/geometry.py` | 自采 73 张已有结果；UC3M-LP 合成偏航角扫描和传统方法进行中 |
 | 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | 完成，test 已锁定：[`docs/lowlight_results.md`](docs/lowlight_results.md)（含 12/1 的 val 敏感性） |
-| 组合 | 全组 | `configs/final_mix*.yaml`（低光 + 模糊，Kyna），`configs/three.yaml`（三种退化，合成） | 规则已在 val 前写进配置；test 待跑 |
+| 组合 | 全组 | `configs/final_mix*.yaml`（低光 + 模糊，Kyna），`configs/final_three.yaml`（三种退化，合成，Alex） | 三种退化 test 已跑：[`docs/combined_results.md`](docs/combined_results.md)；低光 + 模糊 test 待跑 |
 
 共用部分（流水线、OCR、评分、统计检验、数据准备、自采数据工具）由 Alex 维护，改动走 PR。
 
