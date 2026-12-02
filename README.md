@@ -6,15 +6,16 @@ UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类�
 车牌裁剪图（干净图 + 合成退化，或真实退化照片）→ 预处理方法 → 固定 OCR → 整牌准确率 / CER / 配对检验
 ```
 
-| 退化 | 负责人 | 代码 | 状态（11/25） |
+| 退化 | 负责人 | 代码 | 状态（12/1） |
 |---|---|---|---|
 | 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | 完成，test 已锁定：[`docs/motion_results.md`](docs/motion_results.md)（Wiener 两尺度估计 + 置信门、NAFNet 3–60 px 微调） |
-| 透视畸变 | Yuxin Xie | `src/alpr/methods/geometry.py`，合成退化加在 `src/alpr/degrade.py` | 分支 `feat/lexie-perspective`，还没有提交 |
-| 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | 完成，test 已锁定：[`docs/lowlight_results.md`](docs/lowlight_results.md) |
+| 透视畸变 | Yuxin Xie | 独立脚本 `scripts/perspective/`，说明 [`docs/perspective/`](docs/perspective/README.md)；共享流水线里的透视退化和角点校正在 `src/alpr/degrade.py`、`src/alpr/methods/geometry.py` | 自采 73 张已有结果；UC3M-LP 合成偏航角扫描和传统方法进行中 |
+| 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | 完成，test 已锁定：[`docs/lowlight_results.md`](docs/lowlight_results.md)（含 12/1 的 val 敏感性） |
+| 组合 | 全组 | `configs/final_mix*.yaml`（低光 + 模糊，Kyna），`configs/three.yaml`（三种退化，合成） | 规则已在 val 前写进配置；test 待跑 |
 
 共用部分（流水线、OCR、评分、统计检验、数据准备、自采数据工具）由 Alex 维护，改动走 PR。
 
-**现在是期末阶段**：11/29 前各自的方法在 val 上出结果，发 PR 合进 main；之后做组合退化实验。任务和截止日期见[协作文档](https://claude.ai/artifact/39RTbnCqSSqoHWajia4xZE)；自采数据怎么下载、怎么用，见 Drive 里的「0 数据说明」。
+**现在是期末阶段**：12/5 汇报，12/11 交报告。任务和截止日期见[协作文档](https://claude.ai/artifact/39RTbnCqSSqoHWajia4xZE)；自采数据怎么下载、怎么用，见 Drive 里的「0 数据说明」。
 
 ---
 
