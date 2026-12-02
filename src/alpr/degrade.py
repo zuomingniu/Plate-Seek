@@ -14,7 +14,8 @@ pipeline passes side info to a method only when the config lists it under
 Registered degradations (name used in configs -> function):
     low_light    Alex   exposure scaling + Poisson-Gaussian noise (Proposal Eq. 6)
     motion_blur  Kyna   linear motion PSF, convolved in linear light (Proposal Eq. 1)
-    TODO(Lexie)  perspective: add a function here and register it in DEGRADATIONS
+    perspective  shared (Alex, 12/1) oblique view of the planar plate: pinhole camera, yaw/pitch
+                 rotation, homography of the whole crop; updates side["corners"]
 
 For combined degradations apply the physical order:
     geometry (scene) -> motion blur (image plane) -> low light (sensor)
@@ -121,8 +122,55 @@ def motion_blur(
     return to_uint8(linear_to_srgb(out))
 
 
+# ---------------------------------------------------------------- perspective
+def oblique_homography(corners: np.ndarray, yaw: float = 30.0, pitch: float = 0.0,
+                       distance: float = 10.0) -> np.ndarray:
+    """3x3 homography of an oblique view of the plate whose (frontal) corners are given.
+
+    The plate is a plane through its centre. It is rotated by `yaw` (about the vertical
+    axis, degrees) and `pitch` (about the horizontal axis) and seen by a pinhole camera
+    `distance` plate widths away whose focal length keeps the frontal scale (f = distance),
+    so yaw = pitch = 0 is the identity. Real shots are 10-30 plate widths away, where the
+    view is close to affine (Proposal Sec. 5.3)."""
+    c = np.asarray(corners, np.float64).reshape(4, 2)
+    centre = c.mean(0)
+    width = 0.5 * (np.linalg.norm(c[1] - c[0]) + np.linalg.norm(c[2] - c[3]))
+    d = float(distance) * width
+    ty, tx = np.deg2rad(float(yaw)), np.deg2rad(float(pitch))
+    ry = np.array([[np.cos(ty), 0, np.sin(ty)], [0, 1, 0], [-np.sin(ty), 0, np.cos(ty)]])
+    rx = np.array([[1, 0, 0], [0, np.cos(tx), -np.sin(tx)], [0, np.sin(tx), np.cos(tx)]])
+    p = np.c_[c - centre, np.zeros(4)] @ (rx @ ry).T + [0.0, 0.0, d]
+    proj = d * p[:, :2] / p[:, 2:3] + centre
+    return cv2.getPerspectiveTransform(c.astype(np.float32), proj.astype(np.float32))
+
+
+def perspective(
+    image: np.ndarray,
+    rng: np.random.Generator,
+    side: dict,
+    yaw: float = 30.0,
+    pitch: float = 0.0,
+    distance: float = 10.0,
+) -> np.ndarray:
+    """Oblique view (the scene step, applied FIRST in a chain): the crop is warped by the
+    homography of oblique_homography(), resampled in linear light, borders replicated.
+    Needs the annotated corners: side["corners"] is moved through the warp and
+    side["geometric"] = True (no PSNR/SSIM). side["H"] keeps the homography."""
+    if side.get("corners") is None:
+        raise ValueError("perspective needs the annotated plate corners (manifest column `corners`)")
+    H = oblique_homography(side["corners"], yaw, pitch, distance)
+    h, w = image.shape[:2]
+    lin = srgb_to_linear(to_float(image))
+    out = cv2.warpPerspective(lin, H, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    pts = np.asarray(side["corners"], np.float32).reshape(1, 4, 2)
+    side["corners"] = cv2.perspectiveTransform(pts, H).reshape(4, 2).astype(np.float32)
+    side["geometric"], side["H"] = True, H
+    side["yaw"], side["pitch"] = float(yaw), float(pitch)
+    return to_uint8(linear_to_srgb(out))
+
+
 DEGRADATIONS: dict[str, Callable[..., np.ndarray]] = {
     "low_light": low_light,
     "motion_blur": motion_blur,
-    # "perspective": ...,   TODO(Lexie)
+    "perspective": perspective,
 }

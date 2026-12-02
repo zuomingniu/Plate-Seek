@@ -187,6 +187,8 @@ def main() -> None:
     ap.add_argument("--time-limit", type=float, default=float("inf"), help="seconds per call; run again to resume")
     ap.add_argument("--threads", type=int, default=0, help="torch threads (0 = all cores)")
     ap.add_argument("--seed", type=int, default=253)
+    ap.add_argument("--exposure", type=float, default=0.6,
+                    help="target exposure E of the exposure-control loss (official 0.6); 12/1 val sensitivity")
     args = ap.parse_args()
 
     t0 = time.time()
@@ -204,7 +206,7 @@ def main() -> None:
 
     net = Z.load_net()  # official Epoch99.pth = starting point
     ocr = Z.TorchOCR()
-    loss_fn = Z.ZeroReferenceLoss()
+    loss_fn = Z.ZeroReferenceLoss(exposure=args.exposure)
     opt = torch.optim.Adam(net.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     log_path, state_path = run / "log.csv", run / "state.pt"
     state = {"epoch": 0, "pos": 0, "order": None, "sums": {}}
