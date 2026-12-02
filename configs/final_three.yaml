@@ -1,0 +1,54 @@
+# Alex, 12/1. LOCKED three-artifact synthetic group (perspective -> motion blur -> low light), run on
+# the test split ONCE. Degradations and modules as in configs/three.yaml (owners' locked settings;
+# rectification uses the ANNOTATED corners, so every chain with `rectify` is an upper bound).
+# Order, by the rule in three.yaml (mean val accuracy over the 4 conditions, 100 UC3M-LP day val plates):
+#   D>R>E 62.5  ·  D>E>R 61.2  ·  R>D>E 56.0   ->  D>R>E (deblur -> rectify -> enhance), the proposal's default.
+#   Single modules on val: enhance 54.0, deblur 52.5, rectify 40.8, none 42.0.
+# Added for the test, not chosen on val: deblur_enhance (Kyna's low light + motion chain, no rectification),
+# so that each module can be left out of the full chain once (leave-one-out).
+# Test size: 100 UC3M-LP day test plates (--limit 100, the fixed random subset also used for the synthetic
+# low-light test); NAFNet needs about 2 s per crop on a CPU, so all 424 plates would take hours.
+# Statistics: exact McNemar of every method vs none, Holm over the 8 comparisons in each condition;
+# secondary (raw p): full chain vs each leave-one-out chain (--ref d_r_e).
+#   python scripts/run_experiment.py --config configs/final_three.yaml --split test --limit 100 --run-dir results/final_three_test
+#   python scripts/report_lowlight.py results/final_three_test --ref d_r_e --out results/final_three_report
+extends: common.yaml
+experiment: final_three
+dataset:
+  manifest: manifests/uc3m_crops.csv
+  artifacts: [day]
+  split: test
+degradation:
+  - {name: perspective, params: {yaw: [30, 60], pitch: 0, distance: 10}}
+  - {name: motion_blur, params: {length: 15, angle: {uniform: [0, 180]}}}
+  - {name: low_light, params: {exposure: [0.1, 0.03], full_well: 1000, read_noise: 0.002}}
+oracle: []
+methods:
+  none: []
+  # single modules
+  enhance: [{name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]
+  deblur: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}]
+  rectify: {oracle: [corners], steps: [{name: geometry.homography_oracle}]}
+  # leave one module out of the full chain
+  deblur_rectify:
+    oracle: [corners]
+    steps: [{name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}, {name: geometry.homography_oracle}]
+  rectify_enhance:
+    oracle: [corners]
+    steps: [{name: geometry.homography_oracle}, {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}]
+  deblur_enhance:
+    - {name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}
+    - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+  # full chain (order chosen on val) and the conventional-deblurring chain in the same order
+  d_r_e:
+    oracle: [corners]
+    steps:
+      - {name: motion.nafnet, params: {weights: weights/nafnet_ft60.pth}}
+      - {name: geometry.homography_oracle}
+      - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
+  wiener_r_e:
+    oracle: [corners]
+    steps:
+      - {name: motion.wiener, params: {estimate: true, scales: [1, 2], max_length: 70, k: 0.01}}
+      - {name: geometry.homography_oracle}
+      - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
