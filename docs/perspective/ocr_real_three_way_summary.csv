@@ -1,0 +1,16 @@
+﻿scope,severity,method,n,exact,exact_accuracy,mean_cer,mean_confidence
+all_vehicles,all,baseline_crop,73,71,0.972603,0.010959,0.992954
+all_vehicles,all,gt_homography,73,68,0.931507,0.030137,0.991973
+all_vehicles,all,learned_homography,73,71,0.972603,0.008219,0.993551
+all_vehicles,relative-low,baseline_crop,25,24,0.960000,0.016000,0.992206
+all_vehicles,relative-low,gt_homography,25,23,0.920000,0.032000,0.990601
+all_vehicles,relative-low,learned_homography,25,24,0.960000,0.008000,0.989990
+all_vehicles,relative-mid,baseline_crop,24,23,0.958333,0.016667,0.993429
+all_vehicles,relative-mid,gt_homography,24,23,0.958333,0.025000,0.993922
+all_vehicles,relative-mid,learned_homography,24,24,1.000000,0.000000,0.998259
+all_vehicles,relative-high,baseline_crop,24,24,1.000000,0.000000,0.993258
+all_vehicles,relative-high,gt_homography,24,22,0.916667,0.033333,0.991453
+all_vehicles,relative-high,learned_homography,24,23,0.958333,0.016667,0.992553
+excluding_V011,all,baseline_crop,68,68,1.000000,0.000000,0.999147
+excluding_V011,all,gt_homography,68,68,1.000000,0.000000,0.998755
+excluding_V011,all,learned_homography,68,68,1.000000,0.000000,0.999461
