@@ -9,7 +9,8 @@ plate_id, CER, images gained / lost against `none`, exact McNemar and Wilcoxon (
 `none`. Holm correction runs within each group over the --main methods only; --bound rows
 (oracle upper bounds) and every other method (ablations) get raw p-values and no stars.
 Images are paired by (condition, image_id), so a run with several conditions is never mixed up.
-Writes <out>.csv and <out>.md.
+Writes <out>.csv and <out>.md. --vs B1 B2 adds a secondary table (<out>_vs.csv, appended to the .md): every method
+against each of those baselines, images gained / lost and the raw exact McNemar p (no correction, no stars).
 """
 
 import argparse
@@ -86,6 +87,36 @@ def table(df: pd.DataFrame, main: list[str], bound: list[str]) -> pd.DataFrame:
     return t
 
 
+def versus(df: pd.DataFrame, bases: list[str]) -> pd.DataFrame:
+    """Secondary comparisons: each method against each base in `bases`, per group, raw McNemar."""
+    df = df.assign(group=df.apply(groups_of, axis=1)).explode("group")
+    rows = []
+    for gname, g in df.groupby("group", sort=False):
+        ok = g.pivot_table(index="pair", columns="method", values="exact", aggfunc="first")
+        for b in bases:
+            if b not in ok:
+                continue
+            for m in ok.columns:
+                if m == b:
+                    continue
+                pair = ok[[b, m]].dropna().astype(bool)
+                rows.append({"group": gname, "method": m, "vs": b, "n": len(pair), "acc": pair[m].mean(),
+                             "acc_vs": pair[b].mean(), "gained": int((~pair[b] & pair[m]).sum()),
+                             "lost": int((pair[b] & ~pair[m]).sum()),
+                             "p_mcnemar": mcnemar_exact(pair[b].to_numpy(), pair[m].to_numpy())})
+    return pd.DataFrame(rows)
+
+
+def markdown_vs(v: pd.DataFrame) -> str:
+    lines = ["\n## Secondary: methods against other baselines (raw exact McNemar p, no correction)"]
+    for (gname, b), g in v.groupby(["group", "vs"], sort=False):
+        lines += [f"\n### {gname}: vs {b} (n = {int(g.n.iloc[0])})\n", "| method | accuracy | vs | gained / lost | p (raw) |",
+                  "|---|---|---|---|---|"]
+        for r in g.itertuples():
+            lines.append(f"| {r.method} | {100 * r.acc:.1f} | {100 * r.acc_vs:.1f} | {r.gained} / {r.lost} | {r.p_mcnemar:.3g} |")
+    return "\n".join(lines) + "\n"
+
+
 def markdown(t: pd.DataFrame) -> str:
     lines = ["Plate accuracy % [95% CI over plates]; gained / lost = images read right only by the method / only "
              "without it; p = exact McNemar vs none (Holm within the group for main methods; raw for the others)."]
@@ -112,14 +143,21 @@ def main() -> None:
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--main", nargs="*", default=[], help="methods in the Holm family (the proposal's comparisons)")
     ap.add_argument("--bound", nargs="*", default=["wiener_oracle"], help="upper-bound rows (no correction)")
+    ap.add_argument("--vs", nargs="*", default=[], help="secondary baselines (raw p-values), e.g. ll_v2 motion_v2_ft60")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    t = table(load(args.runs), args.main, args.bound)
+    df = load(args.runs)
+    t = table(df, args.main, args.bound)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     t.to_csv(out.with_suffix(".csv"), index=False)
-    out.with_suffix(".md").write_text(markdown(t), encoding="utf-8")
-    print(markdown(t))
+    md = markdown(t)
+    if args.vs:
+        v = versus(df, args.vs)
+        v.to_csv(out.parent / f"{out.name}_vs.csv", index=False)
+        md += markdown_vs(v)
+    out.with_suffix(".md").write_text(md, encoding="utf-8")
+    print(md)
     print(f"saved {out.with_suffix('.csv')} and {out.with_suffix('.md')}")
 
 
