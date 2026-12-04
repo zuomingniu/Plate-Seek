@@ -1,0 +1,10 @@
+# Kyna. real_motion.yaml (own blurred photos, no synthetic degradation) + Wiener and NAFNet.
+# Same requirements as motion_compare.yaml. Wiener settings were picked on the TRAIN split of our photos
+# by scripts/tune_wiener.py (results/wiener_tuning/motion_real_train_20261119-134425/best.json, rerun 11/19 after the corner fixes).
+extends: real_motion.yaml
+experiment: motion_real_compare
+methods:
+  wiener_blind: [{name: motion.wiener, params: {estimate: true, k: 0.03, min_depth: 5}}]   # PSF from the cepstrum
+  wiener_global: [{name: motion.wiener, params: {length: 5, angle: 90, k: 0.1}}]          # one PSF for every photo
+  nafnet_gopro: [{name: motion.nafnet}]
+  nafnet_ft: [{name: motion.nafnet, params: {weights: weights/nafnet_ft.pth}}]

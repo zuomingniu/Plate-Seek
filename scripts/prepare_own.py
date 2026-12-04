@@ -5,18 +5,19 @@
 Reads every data/own/labels_*.csv (full photos + 4 corners + text), crops each
 plate with a wide margin (default one plate size per side) at native resolution, keeps the corners relative to the crop,
 adds exposure time / ISO from capture_info.csv, and assigns train/val/test PER
-VEHICLE (default 60/20/20, fixed seed), so all photos of one car land in the same
-split. Writes data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
+VEHICLE (default 60/20/20, fixed seed, drawn separately per person), so all photos of
+one car land in the same split and one person's new data never moves another's.
+Writes data/own_crops/<image_id>.png and data/manifests/own_crops.csv.
 """
 
 import argparse
-import random
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from alpr import data as D
+from alpr.own import split_vehicles
 
 
 def main() -> None:
@@ -26,6 +27,9 @@ def main() -> None:
                     help="crop margin as a fraction of plate size (wide; the pipeline crops to box + 25%% before the OCR)")
     ap.add_argument("--split", nargs=3, type=float, default=[0.6, 0.2, 0.2], metavar=("TRAIN", "VAL", "TEST"))
     ap.add_argument("--seed", type=int, default=253)
+    ap.add_argument("--skip-missing", action="store_true",
+                    help="skip (and list) label rows whose image file is missing instead of stopping; "
+                         "they still count in the split, so nobody's vehicles move")
     args = ap.parse_args()
 
     paths = [Path(p) for p in args.labels] if args.labels else sorted((D.data_root() / "own").glob("labels*.csv"))
@@ -33,6 +37,7 @@ def main() -> None:
         raise SystemExit("no labels found: run scripts/annotate.py first (or copy labels_*.csv from the Drive)")
     labels = pd.concat([pd.read_csv(p, dtype=str, keep_default_na=False) for p in paths], ignore_index=True)
     labels = labels.drop_duplicates("image_id", keep="last")
+    labels = labels[labels["corners"] != ""]  # discarded in annotate.py (x)
     clash = labels.groupby("plate_id")["plate_text"].nunique()
     if (clash > 1).any():
         raise SystemExit(f"different plate text for the same vehicle: {list(clash[clash > 1].index)}")
@@ -40,14 +45,18 @@ def main() -> None:
     for ci in (D.data_root() / "own" / "raw").rglob("capture_info.csv"):
         for r in pd.read_csv(ci).to_dict("records"):
             info[Path(r.pop("file")).stem] = r
-    ids = sorted(set(labels["plate_id"].replace("", np.nan).fillna(labels["plate_text"])))
-    random.Random(args.seed).shuffle(ids)
-    n_train = round(len(ids) * args.split[0])
-    n_val = round(len(ids) * args.split[1])
-    split_of = {pid: ("train" if i < n_train else "val" if i < n_train + n_val else "test") for i, pid in enumerate(ids)}
+    ids = labels["plate_id"].replace("", np.nan).fillna(labels["plate_text"])
+    split_of = split_vehicles(ids, args.split, args.seed)  # per person: adding K / L never moves A's vehicles
 
     data_root = D.data_root()
     out_dir = data_root / "own_crops"
+    missing = [r.image_id for r in labels.itertuples(index=False) if not D.resolve_data(r.path).exists()]
+    if missing and not args.skip_missing:
+        raise SystemExit(f"{len(missing)} labelled images are missing (first: {missing[:5]}); copy them from the "
+                         "Drive, or rerun with --skip-missing to leave them out (their split stays reserved)")
+    if missing:
+        print(f"skipping {len(missing)} rows with no image file: {' '.join(missing)}")
+        labels = labels[~labels["image_id"].isin(missing)]  # after split_vehicles: their split stays reserved
     rows = []
     for r in labels.itertuples(index=False):
         src = D.resolve_data(r.path)

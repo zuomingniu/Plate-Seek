@@ -1,0 +1,11 @@
+# Kyna. motion.yaml (synthetic blur sweep) + Wiener and NAFNet. Needs torch and the GoPro weights
+# (weights/README.md); fine-tuned weights come from scripts/train_nafnet.py.
+# Wiener settings were picked on the TRAIN split by scripts/tune_wiener.py
+# (results/wiener_tuning/motion_synthetic_train_20261119-140642/best.json); re-tune there, not on val.
+extends: motion.yaml
+experiment: motion_synthetic_compare
+methods:
+  wiener_oracle: {oracle: [psf], steps: [{name: motion.wiener, params: {k: 0.01}}]}           # true PSF: upper bound
+  wiener_blind: [{name: motion.wiener, params: {estimate: true, k: 0.01, min_depth: 4}}]     # PSF from the cepstrum
+  nafnet_gopro: [{name: motion.nafnet}]                                    # official GoPro width-32
+  nafnet_ft: [{name: motion.nafnet, params: {weights: weights/nafnet_ft.pth}}]  # fine-tuned (train_nafnet.py)

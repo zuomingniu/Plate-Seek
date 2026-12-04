@@ -6,15 +6,16 @@ UCSD ECE253 (Fall 2026) 小组项目的共享代码。一条流水线，三类�
 车牌裁剪图（干净图 + 合成退化，或真实退化照片）→ 预处理方法 → 固定 OCR → 整牌准确率 / CER / 配对检验
 ```
 
-| 退化 | 负责人 | 代码 | 状态 |
+| 退化 | 负责人 | 代码 | 状态（12/1） |
 |---|---|---|---|
-| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | 空文件，只有接口说明，由 Kyna 自己写 |
-| 透视畸变 | Lexie (Yuxin Xie) | `src/alpr/methods/geometry.py`，合成退化加在 `src/alpr/degrade.py` | 空文件，只有接口说明，由 Lexie 自己写 |
-| 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | gamma、CLAHE、噪声感知 CLAHE、自动判断（auto）、Zero-DCE++ |
+| 运动模糊 | Kyna (Hoi-Lam Hui) | `src/alpr/methods/motion.py`，合成退化加在 `src/alpr/degrade.py` | 完成，test 已锁定：[`docs/motion_results.md`](docs/motion_results.md)（Wiener 两尺度估计 + 置信门、NAFNet 3–60 px 微调） |
+| 透视畸变 | Yuxin Xie | 独立脚本 `scripts/perspective/`，说明 [`docs/perspective/`](docs/perspective/README.md)；共享流水线里的透视退化和角点校正在 `src/alpr/degrade.py`、`src/alpr/methods/geometry.py` | 自采 73 张已有结果；UC3M-LP 合成偏航角扫描和传统方法进行中 |
+| 低光噪声 | Alex (Zuoming Niu) | `src/alpr/methods/lowlight.py` | 完成，test 已锁定：[`docs/lowlight_results.md`](docs/lowlight_results.md)（含 12/1 的 val 敏感性） |
+| 组合 | 全组 | `configs/final_mix*.yaml`（低光 + 模糊，Kyna），`configs/final_three.yaml`（三种退化，合成，Alex） | 三种退化 test 已跑：[`docs/combined_results.md`](docs/combined_results.md)；低光 + 模糊 test 待跑 |
 
 共用部分（流水线、OCR、评分、统计检验、数据准备、自采数据工具）由 Alex 维护，改动走 PR。
 
-**当前第一步是拍自采数据，见第 2 节。**
+**现在是期末阶段**：12/5 汇报，12/11 交报告。任务和截止日期见[协作文档](https://claude.ai/artifact/39RTbnCqSSqoHWajia4xZE)；自采数据怎么下载、怎么用，见 Drive 里的「0 数据说明」。
 
 ---
 
@@ -67,7 +68,7 @@ python scripts/demo.py --zero-dce
 | 谁 | 场次 | 车辆 | 每辆车拍什么 | 合计 |
 |---|---|---|---|---|
 | Kyna | 白天 | 约 100 | 干净参考 1 + 斜视、模糊、模糊+斜视 | 约 375 张：参考 100、斜视 125、模糊 125、模糊+斜视 25 |
-| Lexie | 白天 | 约 100 | 同上 | 约 375 张：参考 100、斜视 125、模糊 125、模糊+斜视 25 |
+| Yuxin Xie | 白天 | 约 100 | 同上 | 约 375 张：参考 100、斜视 125、模糊 125、模糊+斜视 25 |
 | Alex | 夜间（录视频） | 约 150 | 每块车牌最多 4 帧：低光（必须有）+ 低光+模糊、低光+斜视、低光+模糊+斜视（有合适的才取） | 约 300–450 帧 |
 
 时间：11/4–11/16 拍完，11/12 前每人至少完成一半。
@@ -95,10 +96,10 @@ python scripts/demo.py --zero-dce
 
 | 代号 | 类型 | 怎么拍 | 谁 |
 |---|---|---|---|
-| `c` | 干净参考 | 正对车牌、拿稳、对焦清楚，全部字符肉眼能读 | Kyna、Lexie |
-| `p` | 斜视 | 站到车的左前方或右前方，使视线与车牌法线大约成 15°、30°、45°、60°，几个角度轮流拍；也可以举高手机俯拍。拿稳，不要模糊 | Kyna、Lexie |
-| `b` | 运动模糊 | **待 Kyna 确定**（原计划：快门 1/15–1/30 秒，拍的同时手机横向移动）。Kyna 定好后更新这一行 | Kyna、Lexie |
-| `bp` | 模糊+斜视 | 斜视的位置加上模糊的拍法 | Kyna、Lexie |
+| `c` | 干净参考 | 正对车牌、拿稳、对焦清楚，全部字符肉眼能读 | Kyna、Yuxin Xie |
+| `p` | 斜视 | 站到车的左前方或右前方，使视线与车牌法线大约成 15°、30°、45°、60°，几个角度轮流拍；也可以举高手机俯拍。拿稳，不要模糊 | Kyna、Yuxin Xie |
+| `b` | 运动模糊 | 手机自动曝光（实际快门多为 1/120 秒，少数 1/40 秒），按快门的同时手机横向移动；车牌字符要糊但还能看出大致形状 | Kyna、Yuxin Xie |
+| `bp` | 模糊+斜视 | 斜视的位置加上模糊的拍法 | Kyna、Yuxin Xie |
 
 夜间的低光类型（`l`、`lb`、`lp`、`lbp`）来自视频截帧，拍法见 2.10。
 
@@ -113,7 +114,7 @@ python scripts/demo.py --zero-dce
 - **存放**
   - 车牌号只存在 `labels_*.csv` 里。车辆用化名编号（如 `A012`），文件夹名不含日期和地点。
   - 原图、`labels_*.csv`、裁剪图只放共享 Google Drive（仅三人可见），**永远不进 GitHub**。仓库的 `.gitignore` 已经排除了 `data/`。
-  - Drive 文件夹是 Kyna 建的 `ucsd-ece253`（链接在 WhatsApp 群，**不要外传**，先读里面的「0 数据说明」）。每人一个文件夹：`<名字>/raw/<字母>/` + `<名字>/labels_<字母>.csv`（如 `Alex/raw/A/`、`Alex/labels_A.csv`），下载后放进本地 `data/own/`（得到 `data/own/raw/A/`、`data/own/labels_A.csv`）。只传处理过的车牌图和标注，不传手机原图和视频。
+  - Drive 文件夹是 Kyna 建的 `ucsd-ece253`（链接在 WhatsApp 群，**不要外传**，先读里面的「0 数据说明」）。每人一个文件夹：`<名字>/raw/<字母>/` + `<名字>/labels_<字母>.csv`（如 `Alex/raw/A/`、`Alex/labels_A.csv`），下载后放进本地 `data/own/`（得到 `data/own/raw/A/`、`data/own/labels_A.csv`）。只传处理过的车牌图和标注，不传手机原图和视频。微调好的权重放 Drive 顶层的 `weights/`，下载到本地 `weights/`。
 - **原图何时删**：标注完成、裁剪图检查无误后，删除完整原图（本地和 Drive），只保留车牌裁剪图和标注。课程结束后全部删除。
 - **对外展示**：报告和幻灯片里展示的车牌至少遮住 3 位字符。实验用的数据不打码。
 - **开拍前**：确认这份规范已经发给 TA 并得到同意。
@@ -122,7 +123,7 @@ python scripts/demo.py --zero-dce
 
 1. **拷照片**：把当天的照片从手机拷到电脑任意文件夹，例如 `data\own\incoming\today\`。
 2. **先同步 Drive**：把 Drive 上自己文件夹里的 `raw\` 和 `labels_<字母>.csv` 放到本地 `data\own\`，这样车辆编号能接着往下编。
-3. **运行命名工具**（`A` 换成自己的字母：Alex `A`、Kyna `K`、Lexie `L`）：
+3. **运行命名工具**（`A` 换成自己的字母：Alex `A`、Kyna `K`、Yuxin Xie `L`）：
 
    ```
    python scripts/name_photos.py --who A --folder data\own\incoming\today
@@ -146,7 +147,7 @@ python scripts/demo.py --zero-dce
    结束时会打印每类张数，并提醒哪辆车缺参考图。
 4. **检查**：打开输出文件夹看一眼，没问题就把新照片上传到 Drive 自己文件夹的 `raw/A/`，然后删除 `incoming` 里的原始照片。
 
-**文件名规则**：`<人><车号三位>_<类型><序号>.jpg`。人：`A` Alex、`K` Kyna、`L` Lexie；类型代号见 2.4；干净参考没有序号。工具会自动命名，不需要手改。
+**文件名规则**：`<人><车号三位>_<类型><序号>.jpg`。人：`A` Alex、`K` Kyna、`L` Yuxin Xie；类型代号见 2.4；干净参考没有序号。工具会自动命名，不需要手改。
 
 ### 2.7 标注（每张约 10 秒）
 
@@ -166,7 +167,7 @@ python scripts/annotate.py --folder data\own\raw\A
 
 - 结果写进 `data\own\labels_A.csv`，每人一个文件，互不覆盖。标完上传到 Drive 自己的文件夹。
 - 车牌号输入大写字母和数字，空格和横线会被自动去掉。如果参考图上有字符确实看不清，这辆车的全部照片按 `s` 跳过。
-- 角点要点在车牌板的外边缘，不是字符的外框。Lexie 的角点误差就是拿这些点当真值。
+- 角点要点在车牌板的外边缘，不是字符的外框。Yuxin Xie 的角点误差就是拿这些点当真值。
 
 ### 2.8 整理成实验数据
 
@@ -179,7 +180,7 @@ python scripts/prepare_own.py
 它会：
 - 合并三个人的标注，检查同一辆车的车牌号是否一致；
 - 按标注的角点裁出车牌（原分辨率，四周各留约一个车牌宽/高的背景），保存到 `data/own_crops/`；跑实验时流水线先在整张裁剪图上做增强，再按标注框外扩 25% 裁给识别器（`common.yaml` 的 `ocr_crop_margin`），所以留白多少不影响识别率；
-- 按车辆随机分 train/val/test（60/20/20，固定种子），生成 `data/manifests/own_crops.csv`，其中包含 `artifact`（类型）、`corners`、`exposure_s`、`iso`、`camera` 等列；
+- 按车辆随机分 train/val/test（60/20/20，固定种子，每人的车分别抽，所以加入别人的数据不会改变你已有的划分），生成 `data/manifests/own_crops.csv`，其中包含 `artifact`（类型）、`corners`、`exposure_s`、`iso`、`camera` 等列；
 - 打印每个集合、每种类型的张数。
 
 生成后打开 `data/own_crops/` 抽查几张，确认裁剪正确，再按 2.5 删除原图。
@@ -189,8 +190,9 @@ python scripts/prepare_own.py
 | 配置 | 用到的自采类型 | 负责人 |
 |---|---|---|
 | `configs/real_lowlight.yaml` | 全部（白天照片和夜间视频帧混在一起，方法自己判断要不要处理），加 UC3M-LP 白天和夜间 | Alex |
-| `configs/real_motion.yaml` | `blur`、`blur+perspective`、`lowlight+blur` | Kyna |
-| `configs/real_geometry.yaml` | 全部，加 UC3M-LP | Lexie |
+| `configs/real_motion.yaml` | `blur`、`blur+perspective` | Kyna |
+| `configs/mix_real.yaml` | `lowlight+blur`（低光 + 模糊串联） | Kyna |
+| `configs/real_geometry.yaml` | 全部，加 UC3M-LP | Yuxin Xie |
 
 配置里的 `dataset.artifacts` 决定用哪些类型，各人可以自己改。
 
@@ -299,8 +301,11 @@ data/
 | `configs/tune_lowlight.yaml` | 传统方法参数搜索（只用 train） | Alex |
 | `configs/final_lowlight.yaml` | v1：全部低光方法（含 Zero-DCE++）锁定后的对比，test 已跑一次。结果：[`docs/lowlight_results.md`](docs/lowlight_results.md) | Alex |
 | `configs/lowlight_v2.yaml` | v2：在 v1 上加"按 OCR 置信度挑版本"，只在 val 上迭代 | Alex |
-| `configs/motion.yaml` / `real_motion.yaml` | 模板，只有 `none` | Kyna |
-| `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Lexie |
+| `configs/motion.yaml` / `real_motion.yaml` | 合成运动模糊（5 / 15 / 25 px + 噪声）/ 自采模糊照片，只有 `none` | Kyna |
+| `configs/motion_compare.yaml` / `real_motion_compare.yaml` | 上面两个 + Wiener、NAFNet（Wiener 参数用 `scripts/tune_wiener.py` 在 train 上选），第一轮（11/19） | Kyna |
+| `configs/motion_long.yaml` / `motion_long_compare.yaml` / `real_motion_long_compare.yaml` | 第二轮（11/28）：长度加到 40 / 60 px，加两尺度 Wiener + 置信门、NAFNet 3–60 px、`motion_v2`，只在 val 上 | Kyna |
+| `configs/final_motion.yaml` / `final_motion_real.yaml` | 锁定后的对比，test 已跑一次。结果：[`docs/motion_results.md`](docs/motion_results.md) | Kyna |
+| `configs/geometry.yaml` / `real_geometry.yaml` | 模板，只有 `none` | Yuxin Xie |
 
 ```
 python scripts/run_experiment.py --config configs/lowlight.yaml --limit 30      # 随机 30 张快速试跑
@@ -337,7 +342,7 @@ python scripts/run_experiment.py --config configs/lowlight.yaml --split test    
 ```python
 from alpr.registry import register
 
-@register("lowlight.my_method")          # Kyna 用 motion.xxx，Lexie 用 geometry.xxx
+@register("lowlight.my_method")          # Kyna 用 motion.xxx，Yuxin Xie 用 geometry.xxx
 def my_method(image, aux, strength=1.0, **_):
     # image: 车牌裁剪图 (H, W, 3)
     # aux:   aux["source"] 总是有；配置写了 oracle: [corners] 才有 aux["corners"]
@@ -348,7 +353,7 @@ def my_method(image, aux, strength=1.0, **_):
 然后在配置的 `methods:` 下加一行：`my_method: [{name: lowlight.my_method, params: {strength: 0.8}}]`。几个方法可以串联：`[{name: a, ...}, {name: b, ...}]`。
 
 - **合成退化**：在 `src/alpr/degrade.py` 里写函数，签名是 `fn(image, rng, side, **params)`，再登记到 `DEGRADATIONS`。文件开头有说明。
-- **透视（Lexie）**：方法写 `aux["pred_corners"]` 和 `aux["failed"]`，流水线会自动算角点误差和失败率。
+- **透视（Yuxin Xie）**：方法写 `aux["pred_corners"]` 和 `aux["failed"]`，流水线会自动算角点误差和失败率。
 - **训练数据**：`python scripts/make_synthetic.py --config <配置> --split train --out data/synthetic/<名字>` 生成"退化图 + 干净图"对。
 
 ---
