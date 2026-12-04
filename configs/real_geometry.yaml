@@ -1,4 +1,4 @@
-# Lexie. Real oblique views: UC3M-LP (all plates have annotated corners) + own oblique shots. Template: fill in.
+# Yuxin Xie. Real oblique views: UC3M-LP (all plates have annotated corners) + own oblique shots. Template: fill in.
 extends: common.yaml
 experiment: geometry_real
 dataset:

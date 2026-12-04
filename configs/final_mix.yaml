@@ -1,0 +1,24 @@
+# Kyna, 12/1. LOCKED synthetic twin of configs/final_mix_real.yaml (header: choice, Holm family, commands).
+# Run on the test split ONCE (all 424 UC3M-LP day test plates).
+extends: final_mix_real.yaml
+experiment: final_mix
+dataset:
+  manifest: manifests/uc3m_crops.csv
+  artifacts: [day]
+degradation:
+  - name: motion_blur
+    params:
+      length: [5, 15, 25, 40]
+      angle: {uniform: [0, 180]}
+  - name: low_light
+    params:
+      exposure: [1.0, 0.1, 0.03]
+      full_well: 1000
+      read_noise: 0.002
+methods:
+  wiener_oracle: {oracle: [psf], steps: [{name: motion.wiener, params: {k: 0.01}}]}
+  wiener_oracle_nac:
+    oracle: [psf]
+    steps:
+      - {name: motion.wiener, params: {k: 0.01}}
+      - {name: lowlight.noise_aware_clahe, params: {c0: 2.0, k: 0.1}}
