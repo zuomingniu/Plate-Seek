@@ -115,13 +115,21 @@ def main() -> None:
             poly = np.asarray(lp["poly_coord"], np.float32)
             s, d = poly.sum(1), np.diff(poly, axis=1).ravel()  # order TL, TR, BR, BL
             corners = np.array([poly[s.argmin()], poly[d.argmin()], poly[s.argmax()], poly[d.argmax()]], np.float32)
+            # Sum/difference extrema may select the same vertex twice for
+            # rotated plates. Preserve the source's cyclic TL/TR/BR/BL order
+            # in those cases, after checking it is a valid oriented quad.
+            repaired_order = not cv2.isContourConvex(corners) or cv2.contourArea(corners) < 1
+            if repaired_order:
+                if not cv2.isContourConvex(poly) or cv2.contourArea(poly, oriented=True) <= 0:
+                    raise ValueError(f'Invalid original polygon: {image_id}')
+                corners = poly.copy()
             (x0, y0), (x1, y1) = corners.min(0), corners.max(0)
             mx, my = (x1 - x0) * args.margin, (y1 - y0) * args.margin
             cx0, cy0 = int(max(0, x0 - mx)), int(max(0, y0 - my))
             cx1, cy1 = int(min(W, x1 + mx)), int(min(H, y1 + my))
             plate_w = max(float(np.linalg.norm(corners[1] - corners[0])), 1.0)
             scale = min(1.0, args.max_plate_width / plate_w) if args.max_plate_width > 0 else 1.0
-            if not crop_path.exists():  # re-runs resume where they stopped
+            if not crop_path.exists() or repaired_order:  # regenerate repaired crops too
                 img = read_image() if img is None else img
                 crop = img[cy0:cy1, cx0:cx1]
                 if scale < 1.0:

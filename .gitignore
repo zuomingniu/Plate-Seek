@@ -27,5 +27,8 @@ desktop.ini
 .vscode/
 .idea/
 
+# Private data and PyTorch checkpoints
+private/
+*.pt
 # generated slide decks (may show plate photos); kept on Drive
 docs/motion_update/*.pptx
