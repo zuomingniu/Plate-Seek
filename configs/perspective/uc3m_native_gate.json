@@ -1,0 +1,10 @@
+{
+  "selection_split": "val",
+  "thresholds": {
+    "annotated_homography": 30,
+    "learned_homography": 30
+  },
+  "model_sha256": "714140d324bb7e8d68a5793d7a55177aefea6ffda5769add41281454736cfe14",
+  "manifest_sha256": "2d2e3f0d1123d586c69873f6ca239c2627959c004009d8e2f4b64ef3d2e3df52",
+  "estimator": "acos(clamp(mean horizontal edge / mean vertical edge / 4.5)); yaw-only approximation"
+}
