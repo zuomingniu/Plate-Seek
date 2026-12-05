@@ -3,7 +3,7 @@ from alpr.metrics import cer, exact_match, levenshtein, normalize_plate
 
 def test_normalize():
     assert normalize_plate("abc-1234") == "ABC1234"
-    assert normalize_plate("皖AY339S") == "AY339S"
+    assert normalize_plate("\u7696AY339S") == "AY339S"
     assert normalize_plate("7xyz 12_") == "7XYZ12"
 
 

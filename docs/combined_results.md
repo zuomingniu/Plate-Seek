@@ -1,110 +1,75 @@
-# 组合退化：结果
+# All three artifacts
 
-两组实验：
+Owner: Zuoming (Alex) Niu. Settings locked at commit `342d752` (`configs/final_three.yaml`); the test split was run once, on 2026-12-02. For low light + motion blur alone, see `docs/mix_results.md`.
 
-1. **低光 + 模糊**（Kyna，主结果）：合成 + 自采夜间模糊帧，配置 `configs/final_mix.yaml`、`configs/final_mix_real.yaml` 在 `96aee1c` 锁定（先去模糊后增强），**test 跑了一次**（12/1），第 1 节；完整版在 `docs/mix_results.md`。
-2. **三种退化同时出现**（Alex，合成，上界）：第 2 节。
+Deblurring, rectifying and enhancing in this order raises plate accuracy from 39.8% to 59.5% on average over four conditions, significantly in each; no single module exceeds 49.8%. Rectification uses the annotated corners, so these results are an **upper bound** for automatic corner estimation.
 
-只有汇总数字（不含车牌号），逐图结果在 `results/`（git 忽略）。
+## Setup
 
-## 1. 低光 + 模糊（Kyna）
+UC3M-LP day plates receive the three artifacts in the physical order of image formation: perspective (yaw 30° or 60°, pinhole camera at ten plate widths) → motion blur (15 px, random angle) → low light (exposure 0.1 or 0.03, Poisson–Gaussian noise). Each module keeps its locked single-artifact settings; nothing is trained or tuned here.
 
-设置在 `96aee1c` 锁定，**test 跑了一次**（12/1）。完整表、方法和复现命令：`docs/mix_results.md`；图：`docs/mix_results_test.png`。
-
-**做法**：UC3M-LP 白天 test 424 块，先运动模糊（5 / 15 / 25 / 40 px，方向随机）再低光（曝光 ×1 / ×0.1 / ×0.03），12 个条件；另有 Alex 的自采夜间模糊帧（`lowlight+blur`，test 21 张，每辆车一张）。顺序规则在 val 前写进 `configs/mix_real.yaml`：8 个暗的合成 val 条件上平均准确率高的顺序胜出。val：Wiener 46.0（先去模糊）vs 44.8，NAFNet 62.2 vs 49.5，两种都是**先去模糊、再增强**。不重新调参：每一步用负责人锁定的单退化设置（NAFNet 3–60 px、两尺度 Wiener K 0.01、噪声感知 CLAHE）。
-
-### test 结果（整牌准确率 %）
-
-| 方法 | ×0.1，15 px | ×0.1，40 px | ×0.03，15 px | ×0.03，40 px | 自采 (21) |
-|---|---|---|---|---|---|
-| 不处理 | 57.3 | 14.4 | 41.5 | 11.1 | 28.6 |
-| 只低光 `ll_v2`（Alex v2） | 66.7 *** | 23.1 *** | 59.7 *** | 18.4 *** | 38.1 |
-| 只去模糊 `motion_v2_ft60` | 65.6 *** | 50.7 *** | 45.8 * | 24.5 *** | 38.1 |
-| Wiener → NAC | 60.4 | 45.5 *** | 49.3 ** | 27.4 *** | 9.5 |
-| **NAFNet → NAC** | 68.6 *** | **58.0** *** | **64.2** *** | **40.1** *** | 38.1 |
-| `mix_v1`（6 选 1，按置信度） | **69.6** *** | 56.1 *** | 60.8 *** | 36.6 *** | 33.3 |
-| 反顺序 NAC → NAFNet | 63.2 | 25.5 | 58.0 | 22.2 | 38.1 |
-| 上界：Wiener 真实 PSF → NAC | 63.7 | 55.7 | 54.5 | 46.2 | — |
-
-\* / \*\* / \*\*\* = 相对不处理的精确 McNemar，每个条件（和自采"全部"）5 个主比较 Holm 校正后 p < 0.05 / 0.01 / 0.001；反顺序和上界不打星。表里是 12 个条件中的 4 个，其余见 `docs/mix_results.md`。
-
-### 结论
-
-1. **暗 + 长模糊时串联明显好于任何单个模块**：×0.03、40 px 时 NAFNet → NAC 40.1%，只低光 18.4%，只去模糊 24.5%（对只低光多读对 100 张、少 8 张，未校正 p = 2e-21）。
-2. **顺序要对**：先增强再 NAFNet 在长模糊时几乎等于只做低光（22.2 vs 40.1），和 val 的选择一致。
-3. **短模糊（5 px）时串联没有额外好处**；Wiener → NAC 在 5 px 反而显著变差（×1：65.8 vs 80.2）。
-4. **自采夜间模糊帧没有结论**：最多多读对 2 张，Holm 后都不显著，95% CI 宽约 40 个百分点；Wiener → NAC 少读对 4 张。
-5. **和第 2 节一致**：Wiener 链在暗图上不行，NAFNet 链才有用。
-
-## 2. 三种退化同时出现（合成，Alex）
-
-设置在 `44395e3` 锁定（`configs/final_three.yaml`），**test 跑了一次**（12/2）。
-三步串起来（去模糊 → 透视校正 → 增强），4 个条件平均从不处理的 39.8% 提到 59.5%，每个条件都显著；单独任何一个模块最多到 49.8%。
-校正用的是标注角点，所以这一组是**上界**：自动找角点只会更差。
-
-**做法**：UC3M-LP 白天车牌依次加三种退化（和拍照时的物理顺序一样）：透视（偏航 30° / 60°，针孔相机，距离 = 10 倍车牌宽）→ 运动模糊（15 px，方向随机）→ 低光（曝光 0.1 / 0.03，Poisson-Gaussian 噪声）。每个模块都用负责人锁定的单退化设置，这里不训练、不调参：
-
-| 模块 | 方法 | 来源 |
+| Module | Method | Source |
 |---|---|---|
-| 去模糊 D | NAFNet 3–60 px 微调（Kyna 的方法 2）；对照：两尺度 Wiener（估计 PSF） | `configs/final_motion.yaml` |
-| 透视校正 R | 标注角点 → 单应性，拉回标准长宽比（上界） | `geometry.homography_oracle` |
-| 增强 E | 噪声感知 CLAHE（Alex 的方法 1） | `configs/final_lowlight.yaml` |
+| Deblur (D) | NAFNet fine-tuned 3–60 px; comparison: two-scale Wiener (estimated PSF) | `configs/final_motion.yaml` |
+| Rectify (R) | Homography from the annotated corners to the standard aspect ratio (upper bound) | `geometry.homography_oracle` |
+| Enhance (E) | Noise-aware CLAHE | `configs/final_lowlight.yaml` |
 
-### test 结果（100 块 UC3M-LP 白天 test 车牌，整牌准确率 %）
+## Test results
 
-| 方法 | 偏航 30°，曝光 0.1 | 30°，0.03 | 60°，0.1 | 60°，0.03 | 平均 |
+100 UC3M-LP day test plates per condition, plate accuracy (%):
+
+| Method | 30°, 0.1 | 30°, 0.03 | 60°, 0.1 | 60°, 0.03 | Mean |
 |---|---|---|---|---|---|
-| 不处理 | 52 | 34 | 41 | 32 | 39.8 |
-| 只增强 E | 57 | 56 *** | 47 | 39 | 49.8 |
-| 只去模糊 D | 64 | 40 | 46 | 34 | 46.0 |
-| 只校正 R | 54 | 34 | 36 | 24 | 37.0 |
-| D → R（不增强） | 64 | 43 | 47 | 31 | 46.3 |
-| R → E（不去模糊） | 59 | 60 *** | 48 | 44 | 52.8 |
-| D → E（不校正） | **72** ** | 58 *** | **58** ** | 41 | 57.3 |
-| **D → R → E**（锁定的顺序） | 69 * | **60** *** | **58** ** | **51** ** | **59.5** |
+| No processing | 52 | 34 | 41 | 32 | 39.8 |
+| E only | 57 | 56 *** | 47 | 39 | 49.8 |
+| D only | 64 | 40 | 46 | 34 | 46.0 |
+| R only | 54 | 34 | 36 | 24 | 37.0 |
+| D → R (no E) | 64 | 43 | 47 | 31 | 46.3 |
+| R → E (no D) | 59 | 60 *** | 48 | 44 | 52.8 |
+| D → E (no R) | **72** ** | 58 *** | **58** ** | 41 | 57.3 |
+| **D → R → E** | 69 * | **60** *** | **58** ** | **51** ** | **59.5** |
 | Wiener → R → E | 63 | 42 | 46 | 25 | 44.0 |
 
-\* / \*\* / \*\*\* = 相对不处理的精确 McNemar 检验，每个条件 8 个比较 Holm 校正后 p < 0.05 / 0.01 / 0.001。95% 置信区间（按车牌 bootstrap）约 ±10 个百分点；完整表（CI、多/少、CER 的 Wilcoxon、耗时）由 `scripts/report_lowlight.py` 生成。
+\*, \*\*, \*\*\* = exact McNemar test against no processing, Holm-corrected over the 8 comparisons in each condition, p < 0.05, 0.01, 0.001. 95% confidence intervals (plate bootstrap) are about ±10 points.
 
-完整链去掉一个模块（McNemar，未校正 p，第二位的比较）：
+Removing one module from the full chain (points; uncorrected McNemar p, secondary comparison):
 
-| 去掉的模块 | 30°，0.1 | 30°，0.03 | 60°，0.1 | 60°，0.03 |
+| Removed | 30°, 0.1 | 30°, 0.03 | 60°, 0.1 | 60°, 0.03 |
 |---|---|---|---|---|
-| 增强（D → R） | −5（p 0.38） | **−17**（p 0.002） | **−11**（p 0.019） | **−20**（p < 0.001） |
-| 去模糊（R → E） | **−10**（p 0.031） | 0 | **−10**（p 0.013） | −7（p 0.14） |
-| 校正（D → E） | +3（p 0.66） | −2 | 0 | **−10**（p 0.031） |
+| Enhance (D → R) | −5 (0.38) | **−17** (0.002) | **−11** (0.019) | **−20** (< 0.001) |
+| Deblur (R → E) | **−10** (0.031) | 0 | **−10** (0.013) | −7 (0.14) |
+| Rectify (D → E) | +3 (0.66) | −2 | 0 | **−10** (0.031) |
 
-### 结论
+## Findings
 
-1. **三步串起来最好或并列最好，每个条件都显著**：平均 39.8% → 59.5%；最难的条件（偏航 60°、曝光 0.03）从 32% 到 51%（多读对 23 张、少 4 张）。
-2. **每个模块在不同条件下起作用**：越暗，增强越重要（曝光 0.03 时去掉它少 17–20 个百分点）；亮一些时，去模糊更重要（曝光 0.1 时去掉它少 10 个百分点）；校正只在斜得最厉害又最暗时有用（偏航 60°、曝光 0.03：+10），其余条件几乎没差别。
-3. **单独校正反而略差**（平均 37.0 vs 39.8）：把模糊、带噪声的车牌重新采样拉正，会把短边一侧的噪声和模糊一起放大；OCR 本身对 30°–60° 的偏航还算稳。校正要放在去模糊之后才有用。
-4. **传统去模糊在这里不行**：Wiener 链平均 44.0%，最难条件下 25%，比不处理还低。暗图上噪声很大，倒谱估计 PSF 不可靠；proposal 说暗图要重选 Wiener 的 K，这里没有做（用的是 Kyna 锁定的 K = 0.01）。
-5. **val 和 test 一致**：完整链 val 62.5%，test 59.5%；不处理 val 42.0%，test 39.8%。顺序 D → R → E 也是 proposal 预先写的默认顺序。
+1. **The full chain is best or tied in every condition** and significant in each. In the hardest condition (60°, 0.03) it raises accuracy from 32% to 51% (23 gained, 4 lost).
+2. **Each module matters where its artifact dominates.** Enhancement matters most in the dark (−17 to −20 points without it at 0.03); deblurring matters more at exposure 0.1 (−10); rectification matters only at 60° and 0.03 (−10).
+3. **Rectification alone is slightly worse than no processing** (37.0 vs 39.8). Resampling a blurred, noisy plate stretches the noise and blur of the far side, and the recognizer already tolerates moderate yaw.
+4. **The Wiener chain fails in the dark** (44.0% on average, 25% in the hardest condition): cepstral PSF estimation is unreliable under heavy noise. Wiener K was not retuned for dark inputs.
+5. **Validation and test agree**: full chain 62.5% vs 59.5%, no processing 42.0% vs 39.8%.
 
-### val：顺序怎么定
+## Choosing the order (validation)
 
-规则在跑 val 前写进 `configs/three.yaml`：完整链里校正放在哪（去模糊在增强之前已由 Kyna 的 val 规则定了），按 4 个条件的平均准确率选，并列取 proposal 的默认 D → R → E。100 块 UC3M-LP 白天 val 车牌：
+Rule committed before the validation run (`configs/three.yaml`): with deblurring before enhancement already fixed (`docs/mix_results.md`), place rectification where the mean accuracy over the four conditions is highest; ties go to D → R → E. 100 UC3M-LP day validation plates:
 
-| 顺序 | 30°，0.1 | 30°，0.03 | 60°，0.1 | 60°，0.03 | 平均 |
+| Order | 30°, 0.1 | 30°, 0.03 | 60°, 0.1 | 60°, 0.03 | Mean |
 |---|---|---|---|---|---|
 | **D → R → E** | 75 | 67 | 60 | 48 | **62.5** |
 | D → E → R | 76 | 61 | 63 | 45 | 61.2 |
 | R → D → E | 70 | 64 | 50 | 40 | 56.0 |
 
-先校正再去模糊最差：透视拉伸之后，模糊核在图上各处不再一样，而 NAFNet 是按均匀模糊训练的。
+Rectifying before deblurring is worst: after a projective warp the blur kernel varies across the image, while NAFNet was trained on uniform blur.
 
-### 局限
+## Limitations
 
-- **只有合成数据**：自采照片里三种退化同时出现的太少（自采 `lowlight+blur+perspective` test 只有 1 张）。
-- **校正是上界**：用标注角点；Yuxin Xie 的自动角点（轮廓 / CNN）接到同一接口后可以直接替换 `geometry.homography_oracle`。
-- **100 块车牌**：NAFNet 在 CPU 上每块约 2 秒（大图要 20 秒），全部 424 块要好几个小时；置信区间约 ±10 个百分点。
-- 只用了一种模糊长度（15 px）。
+- Synthetic data only: our photos contain one test image with all three artifacts.
+- Rectification uses annotated corners; automatic corner estimators can replace `geometry.homography_oracle` through the same interface.
+- 100 plates per condition (NAFNet takes about 2 s per crop on a CPU), one blur length (15 px).
 
-### 复现
+## Reproduce
 
 ```
-python scripts/run_experiment.py --config configs/three.yaml --limit 100 --run-dir results/val_three            # val
+python scripts/run_experiment.py --config configs/three.yaml --limit 100 --run-dir results/val_three
 python scripts/run_experiment.py --config configs/final_three.yaml --split test --limit 100 --run-dir results/final_three_test
 python scripts/report_lowlight.py results/final_three_test --ref d_r_e --out results/final_three_report
 ```

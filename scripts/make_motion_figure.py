@@ -1,7 +1,7 @@
 """Figure for docs/motion_results.md: plate accuracy per method, synthetic blur by length + own photos.
 Aggregates only (no plate images, no plate text), so the PNG can be committed.
 
-    python docs/make_motion_figure.py results/<synthetic run> results/<real run> docs/motion_results.png
+    python scripts/make_motion_figure.py results/<synthetic run> results/<real run> docs/figures/motion_test.png
 
 Methods missing from a run are skipped, so the same script draws round 1 (11/19) and round 2 (11/28) runs.
 """

@@ -3,7 +3,7 @@
 # Team rule (collaboration doc, sec. 3): every person's best single-artifact config is chained unchanged, the
 # processing order is chosen on val only, test is run once after the lock. Nothing below is trained or tuned here:
 # low-light settings = configs/final_lowlight.yaml + lowlight_v2.yaml (Alex, locked 11/15),
-# motion settings = configs/final_motion(_real).yaml (Kyna, locked ac843c6; identical in both).
+# motion settings = configs/final_motion(_real).yaml (Kyna, locked 8100478; identical in both).
 #
 # RULES, fixed before the val run (12/1):
 #  1. Order per deblur method (Wiener, NAFNet): the order whose mean whole-plate accuracy over the 8 DARK synthetic

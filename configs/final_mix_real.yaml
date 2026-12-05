@@ -1,5 +1,5 @@
 # Kyna, 12/1. LOCKED combined low light + motion config (real: Alex's night+blur frames). Run on the test split ONCE.
-# Chosen on val by the rules in configs/mix_real.yaml (fixed before the val run, b2339c8), results/val_mix_*_b2339c8:
+# Chosen on val by the rules in configs/mix_real.yaml (fixed before the val run, 476ba89):
 #   rule 1, mean whole-plate accuracy over the 8 dark synthetic val conditions (150 plates):
 #     Wiener: deblur->enhance 46.0 vs enhance->deblur 44.8;  NAFNet: deblur->enhance 62.2 vs enhance->deblur 49.5
 #   -> both chains deblur -> enhance (also the team default); mix_v1 = the dn_dn pool. Nothing else changed.

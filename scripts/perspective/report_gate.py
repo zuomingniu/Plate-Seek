@@ -87,7 +87,7 @@ def main():
       '- The angle proxy, known-angle gate, and physical camera pose must not be conflated.',
       '- Contour-corner detection is still not implemented in this experiment.',
       '- Full train/val scene grouping and new independent test data would strengthen confirmation.']
-    out=a.root/'docs/UC3M_Angle_Gating_Results.md';out.write_text('\n'.join(lines)+'\n',encoding='utf-8')
+    out=a.root/'docs/perspective/uc3m_angle_gating.md';out.write_text('\n'.join(lines)+'\n',encoding='utf-8')
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -112,7 +112,7 @@ def main():
     axes[1].set(xlabel='Known synthetic yaw (degrees)',ylabel='Estimated yaw proxy (degrees)',title='Angle-estimator bias')
     axes[1].grid(alpha=.2);axes[1].legend(fontsize=8)
     fig.suptitle('UC3M synthetic daytime sweep: 424 source plates, seven angles',fontsize=12)
-    fig.savefig(a.root/'docs/UC3M_Angle_Gating_Curves.png',dpi=180)
+    fig.savefig(a.root/'docs/figures/perspective_gating.png',dpi=180)
     plt.close(fig)
     print('Report:',out)
     print('Native CNN >30 CI:',native_ci.get('learned_homography_gt30'))

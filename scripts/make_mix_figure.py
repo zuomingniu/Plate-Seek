@@ -2,7 +2,7 @@
 (synthetic low light + motion blur, test), plus the own night+blur frames.
 Aggregates only (no plate images, no plate text), so the PNG can be committed.
 
-    python docs/make_mix_figure.py results/final_mix_report.csv docs/mix_results_test.png
+    python scripts/make_mix_figure.py results/final_mix_report.csv docs/figures/mix_test.png
 """
 
 import re

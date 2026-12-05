@@ -1,160 +1,150 @@
-# 低光部分（Alex）：最终结果
+# Low light
 
-设置在 11/15 锁定（`configs/final_lowlight.yaml` = v1，`configs/lowlight_v2.yaml` = v2），**test 各跑过一次**，之后不再改。
-12/1 在 val 上补做了 proposal 里承诺的三个参数的敏感性分析（CLAHE 分块、Zero-DCE++ 估计曲线的缩放、目标曝光），只报告，不改锁定设置（第 4 节）。
+Owner: Zuoming (Alex) Niu. Settings locked on 2026-11-15 (`configs/final_lowlight.yaml` = v1, `configs/lowlight_v2.yaml` = v2); the test split was run once for each. A validation-only sensitivity analysis of three parameters was added later and did not change the locked settings.
 
-- **v2（按 OCR 置信度在 6 种方法里挑）最好**：UC3M 夜间 73.5% → 81.9%，白天 79.0% → 83.7%，合成最暗档 49% → 77%，都显著。
-- **方法 1（噪声感知 CLAHE）是最暗时最好的单一方法**：合成曝光 0.03 时 71%，普通 CLAHE 58%。
-- **方法 2（微调 Zero-DCE++）没有超过预训练权重。**
-- 自采夜间帧（92 张）上 v2 多读对 5 张、少 0 张，但不显著；带运动模糊的帧是瓶颈，组合实验交给 Kyna 的去模糊（`configs/final_mix*.yaml`）。
+- **v2 (keep the most confident of six methods) is best**: UC3M-LP night 73.5% → 81.9%, day 79.0% → 83.7%, darkest synthetic level 49% → 77%, all significant.
+- **Method 1 (noise-aware CLAHE) is the best single method in the dark**: 71% at exposure 0.03, against 58% for CLAHE.
+- **Method 2 (fine-tuned Zero-DCE++) does not beat the pretrained weights.**
+- On our 92 night frames, v2 gains 5 and loses none, which is not significant. Motion blur is the bottleneck there; see `docs/mix_results.md`.
 
-只有汇总数字（不含车牌号），逐图结果在各自电脑的 `results/`（git 忽略）。
+Only aggregate numbers are reported here; per-image results stay in `results/` (not tracked).
 
-![results](lowlight_results.png)
+![Low-light test results](figures/lowlight_test.png)
 
-## 0. test 结果（整牌准确率 %）
+## Test results
 
-| 方法 | UC3M 夜间 (343) | UC3M 白天 (424) | 自采 低光 (67) | 自采 +模糊/斜视 (25) | 合成 曝光 0.03 (100) |
+Plate accuracy (%):
+
+| Method | UC3M-LP night (343) | UC3M-LP day (424) | Own, low light (67) | Own, + blur/oblique (25) | Synthetic, exposure 0.03 (100) |
 |---|---|---|---|---|---|
-| 不处理 | 73.5 | 79.0 | 79.1 | 28.0 | 49.0 |
-| gamma | 75.2 | 76.9 | 80.6 | 28.0 | 62.0 * |
+| No processing | 73.5 | 79.0 | 79.1 | 28.0 | 49.0 |
+| Gamma | 75.2 | 76.9 | 80.6 | 28.0 | 62.0 * |
 | CLAHE | 77.6 | 81.4 | 82.1 | 28.0 | 58.0 |
-| **方法 1** 噪声感知 CLAHE | 78.1 | 80.4 | 82.1 | 32.0 | **71.0** *** |
-| Zero-DCE++ 预训练 | 75.8 | 76.4 | 82.1 | 28.0 | 66.0 * |
-| **方法 2** 微调 Zero-DCE++ | 72.3 | 76.2 | 85.1 | 24.0 | 63.0 * |
-| **v2** 置信度选择 | **81.9** *** | **83.7** * | 83.6 | **36.0** | **77.0** *** |
-| 消融：先增强后去噪 | 79.0 | 82.3 | 82.1 | 32.0 | 68.0 ** |
-| 扩展：auto | 78.1 | 80.0 | 83.6 | 36.0 | 65.0 * |
-| 扩展：方法 2 + OCR 损失 | 72.3 | 75.2 | 83.6 | 24.0 | 61.0 |
+| **Method 1**: noise-aware CLAHE | 78.1 | 80.4 | 82.1 | 32.0 | **71.0** *** |
+| Zero-DCE++, pretrained | 75.8 | 76.4 | 82.1 | 28.0 | 66.0 * |
+| **Method 2**: Zero-DCE++, fine-tuned | 72.3 | 76.2 | 85.1 | 24.0 | 63.0 * |
+| **v2**: confidence selection | **81.9** *** | **83.7** * | 83.6 | **36.0** | **77.0** *** |
+| Ablation: denoise after CLAHE | 79.0 | 82.3 | 82.1 | 32.0 | 68.0 ** |
+| Extension: auto | 78.1 | 80.0 | 83.6 | 36.0 | 65.0 * |
+| Extension: method 2 + OCR loss | 72.3 | 75.2 | 83.6 | 24.0 | 61.0 |
 
-\* / \*\* / \*\*\* = 相对不处理的精确 McNemar 检验，同组 9 个比较 Holm 校正后 p < 0.05 / 0.01 / 0.001。
-合成其他三档（曝光 1.0 / 0.3 / 0.1）：不处理 74 / 73 / 69%，v2 81 / 80 / 75%，方法 1 77 / 70 / 74%。
+\*, \*\*, \*\*\* = exact McNemar test against no processing, Holm-corrected over the 9 comparisons of each group, p < 0.05, 0.01, 0.001. Other synthetic exposures (1.0 / 0.3 / 0.1): no processing 74 / 73 / 69%, v2 81 / 80 / 75%, method 1 77 / 70 / 74%.
 
-v2 和不处理的配对比较（CER 用 Wilcoxon 符号秩检验，同样 Holm 校正）：
+v2 against no processing (CER compared with the Wilcoxon signed-rank test, same correction):
 
-| 数据 | 不处理 → v2 | 95% CI（按车牌 bootstrap） | 多读对 / 少读对 | McNemar p（Holm） | CER 不处理 → v2 | Wilcoxon p（Holm） |
+| Data | Accuracy | 95% CI (plate bootstrap) | Gained / lost | McNemar p (Holm) | CER | Wilcoxon p (Holm) |
 |---|---|---|---|---|---|---|
-| UC3M 夜间 (343) | 73.5 → 81.9 | [77.8, 86.0] | 36 / 7 | < 0.001 | 0.072 → 0.052 | 0.007 |
-| UC3M 白天 (424) | 79.0 → 83.7 | [80.4, 87.3] | 28 / 8 | 0.011 | 0.047 → 0.036 | 0.38 |
-| 自采 全部夜间 (92) | 65.2 → 70.7 | [60.9, 80.2] | 5 / 0 | 0.56 | 0.110 → 0.095 | 1 |
-| 合成 0.03 (100) | 49 → 77 | [68, 85] | 31 / 3 | < 0.001 | 0.192 → 0.096 | < 0.001 |
+| UC3M-LP night (343) | 73.5 → 81.9 | [77.8, 86.0] | 36 / 7 | < 0.001 | 0.072 → 0.052 | 0.007 |
+| UC3M-LP day (424) | 79.0 → 83.7 | [80.4, 87.3] | 28 / 8 | 0.011 | 0.047 → 0.036 | 0.38 |
+| Own night, all (92) | 65.2 → 70.7 | [60.9, 80.2] | 5 / 0 | 0.56 | 0.110 → 0.095 | 1 |
+| Synthetic 0.03 (100) | 49 → 77 | [68, 85] | 31 / 3 | < 0.001 | 0.192 → 0.096 | < 0.001 |
 
-耗时（每张裁剪图，CPU，UC3M 夜间中位数）：gamma < 1 ms，CLAHE 3 ms，Zero-DCE++ 50–90 ms，方法 1 约 280 ms；v2 要跑 6 种方法（约 0.4 s）再加 6 次 OCR。
-完整表（每组所有方法的 CI、多/少、两种检验、耗时）由 `scripts/report_lowlight.py` 生成，见第 6 节。
+Runtime per crop (CPU, median on UC3M-LP night): gamma < 1 ms, CLAHE 3 ms, Zero-DCE++ 50–90 ms, method 1 about 280 ms; v2 runs all six (about 0.4 s) plus six OCR passes.
 
-## 1. 结论
+## Findings
 
-1. **v2 最好**：UC3M 夜间、白天、自采全部夜间、合成四档都是最好或并列最好（只在自采不带模糊的 67 张上比方法 2 少 1 张：83.6 vs 85.1）。原因是每种方法只在一部分图上有用：真实 test（859 张）上 v2 保留原图的占 20%，其余 5 种各占 14–18%，没有哪一个占主导。
-2. **OCR 置信度能说明读得对不对**：真实 test 上 6 种方法的全部读数里，置信度 ≥ 0.98 的 94% 正确，0.8–0.9 的 50%，< 0.8 的只有 8%；v2 选出的读数里置信度 < 0.8 的 19 个全错。所以低置信度可以用来"拒识"（报告读不出），而不是给出错误的车牌号。
-3. **选择还没到上限**：如果每张图都能挑到读对的候选（只用来分析的上界，要看真值），UC3M 夜间是 89.8%，白天 91.3%，合成 0.03 是 85%；v2 分别差 7.9 / 7.6 / 8 个百分点。
-4. **方法 1 是最暗时最好的单一方法**：先拟合噪声、在方差稳定域去噪、再按噪声限制增强是关键；先增强后去噪（消融）从 71% 降到 68%，普通 CLAHE 只有 58%。在亮一些的图（曝光 0.3、UC3M 白天）上它没有优势，去噪会抹掉一点细节。
-5. **方法 2 没有超过预训练**：Zero-DCE++ 只学一条亮度曲线，不能去噪；加 OCR 损失也一样。val 上调目标曝光和缩放也没有改变这个结论（第 4 节）。
-6. **自采夜间的瓶颈是运动模糊**：带模糊的帧只有 24–36%，单靠增强解决不了。
+1. **v2 is best or tied on every set**, except our 67 frames without blur, where it reads one fewer than method 2 (83.6 vs 85.1). Each method helps on a different subset: on the 859 real test images v2 keeps the original 20% of the time and each other method 14–18%.
+2. **OCR confidence predicts correctness.** Over all six versions of the real test images, readings with confidence ≥ 0.98 are correct 94% of the time, 0.8–0.9 50%, below 0.8 only 8%. All 19 v2 readings below 0.8 are wrong, so low confidence could be used to reject a plate instead of returning a wrong number.
+3. **The selector is not at its ceiling.** Picking a correct candidate whenever one exists (an oracle that needs the label) gives 89.8% at night, 91.3% by day and 85% at exposure 0.03; v2 is about 8 points below.
+4. **Method 1 wins in the dark because it denoises first.** It estimates the noise, denoises in a variance-stabilized domain, then limits CLAHE by the noise level. Denoising after enhancement drops it from 71% to 68%. On brighter images (exposure 0.3, UC3M-LP day) it has no advantage, as denoising removes some detail.
+5. **Method 2 does not beat the pretrained weights.** Zero-DCE++ learns a tone curve and cannot remove noise; adding an OCR loss does not change this.
+6. **Motion blur limits our night frames**: blurred frames are read only 24–36% of the time, which enhancement alone cannot fix.
 
-## 2. 方法
+## Methods
 
-| 角色 | 方法（配置里的名字） | 做法 | 参数 |
+| Role | Method (config name) | Description | Parameters |
 |---|---|---|---|
-| 基线 | 不处理（`none`） | — | — |
-| 常用 | gamma（`gamma`） | 全局曲线 | γ = 0.6（train） |
-| 常用 · 传统 | CLAHE（`clahe`） | CIELAB 亮度通道分块均衡 | clip 1.5（train），分块 8×8 |
-| **方法 1** · 传统改进 | 噪声感知 CLAHE（`noise_aware_clahe`） | 小波 MAD 估噪声 σ̂；拟合 Poisson-Gaussian 噪声 → GAT 方差稳定 → NLM 去噪（强度随噪声）→ 反变换；很暗时先 gamma；CLAHE 的 clip = c0 / (1 + k·σ̂) | c0 2，k 0.1（train） |
-| 常用 · 学习 | Zero-DCE++ 预训练（`zero_dce`） | 官方权重，曲线在 64 行缩略图上估计、在原图上应用 | — |
-| **方法 2** · 学习改进 | 微调 Zero-DCE++（`zero_dce_zeroref`） | 官方零参考损失（不用标签、不用干净参考），在自采 train 夜间帧 + 合成变暗的 UC3M 白天 train 上微调 | 1 轮（val 选），目标曝光 0.6 |
-| **v2** | 置信度选择（`select`） | 每张图跑上面 6 种，留 OCR 10 个字符位概率平均最高的版本；不看真值 | 规则由 val 定 |
-| 消融 | 先增强后去噪（`nac_denoise_after`） | 方法 1 调换顺序 | 同方法 1 |
-| 扩展 | auto（`auto`） | 测噪声、亮度、对比度，只做需要的步骤 | train |
-| 扩展 | 方法 2 + OCR 损失（`zero_dce_ocr`） | 微调时加 −log P(真实车牌号)，用到 train 标签 | 4 轮（val 选） |
+| Baseline | No processing (`none`) | — | — |
+| Common | Gamma (`gamma`) | Global curve | γ = 0.6 (train) |
+| Common, classical | CLAHE (`clahe`) | Tile-wise equalization of the CIELAB L channel | clip 1.5 (train), 8×8 tiles |
+| **Method 1**, classical | Noise-aware CLAHE (`noise_aware_clahe`) | Noise σ̂ from the wavelet MAD; Poisson–Gaussian fit → generalized Anscombe transform → non-local means (strength from the noise) → inverse transform; gamma first on very dark inputs; CLAHE clip = c0 / (1 + k·σ̂) | c0 = 2, k = 0.1 (train) |
+| Common, learned | Zero-DCE++, pretrained (`zero_dce`) | Official weights; curve estimated on a 64-row thumbnail, applied at full resolution | — |
+| **Method 2**, learned | Zero-DCE++, fine-tuned (`zero_dce_zeroref`) | Official zero-reference losses (no labels, no clean reference), fine-tuned on our 270 train night frames and darkened UC3M-LP day train plates | 1 epoch (val), target exposure 0.6 |
+| **v2** | Confidence selection (`select`) | Runs the six methods above and keeps the version with the highest mean per-character OCR probability; never sees the label | Rules fixed on val |
+| Ablation | Denoise after CLAHE (`nac_denoise_after`) | Method 1 with the order swapped | As method 1 |
+| Extension | Auto (`auto`) | Measures noise, brightness and contrast, applies only the steps needed | Train |
+| Extension | Method 2 + OCR loss (`zero_dce_ocr`) | Adds −log P(true plate) during fine-tuning; uses train labels | 4 epochs (val) |
 
-v2 在 val 上试过、没采用的做法（写在 `configs/lowlight_v2.yaml` 开头）：用最低字符位概率代替平均；更多候选（12 种：候选越多，"有把握的错误"越多，最多 +1 个百分点）；除非明显更好否则保留原图。
+Tried on validation and dropped for v2 (see the header of `configs/lowlight_v2.yaml`): the minimum instead of the mean slot probability; more candidates (12: more candidates bring more confident mistakes, at most +1 point); keeping the original unless another version is clearly better.
 
-## 3. 数据怎么用
+## Data use
 
-- **train**：微调 Zero-DCE++；搜索传统方法参数（`configs/tune_lowlight.yaml`）。
-- **val**：选 Zero-DCE++ 的轮数，定 v2 规则；12/1 的敏感性分析（第 4 节）。
-- **test**：v1 锁定后跑一次；v2 锁定后又跑一次。候选池从 12 种缩减到 proposal 的 6 种是按方法结构定的，用已存的 test 结果重算，没有重跑。都如实报告。
-- **UC3M 夜间 343 块全当 test**：最终的 Zero-DCE++ 不用任何 UC3M 夜间图训练（`--no-uc3m-night`），调参和敏感性分析也不用。这代替了原计划的 5 折交叉验证（UC3M 夜间本来的 test 只有 56 块）。
-- 自采数据按车辆划分，test 92 张（46 辆车）和 train / val 没有重叠。
+- **Train**: Zero-DCE++ fine-tuning; parameter search for the classical methods (`configs/tune_lowlight.yaml`).
+- **Validation**: Zero-DCE++ epochs, v2 rules, and the sensitivity analysis below.
+- **Test**: v1 run once after locking, then v2 run once after locking. Reducing the candidate pool from 12 methods to the six in the proposal was decided by method structure and recomputed from the stored test outputs, without a new run.
+- **All 343 UC3M-LP night plates are test data**: the final Zero-DCE++ weights never train on UC3M-LP night images (`--no-uc3m-night`), and no tuning uses them. This replaces the planned 5-fold cross-validation (the official night test split has only 56 plates).
+- Our photos are split by vehicle; the 92 test frames (46 vehicles) do not overlap with train or validation.
 
-## 4. val 敏感性（12/1，只报告）
+## Validation sensitivity
 
-proposal 说要在 val 上调 CLAHE 分块、Zero-DCE++ 的缩放和目标曝光。这些是在 test 之后补做的，所以**只用来说明锁定值离 val 最优有多远，不用来改设置**（改了就等于看过 test 再调参）。
+The proposal planned to tune the CLAHE tile size, the Zero-DCE++ curve-estimation scale and the target exposure on validation data. This was done after the test run, so it only shows how far the locked values are from the validation optimum; the settings were not changed.
 
-real val = UC3M 白天 val 341 块 + 自采夜间 val 97 张；合成 val = 100 块 UC3M 白天 val 变暗到 4 档曝光（和 test 的做法一样）。整牌准确率 %：
+Real validation: 341 UC3M-LP day plates + 97 of our night frames. Synthetic validation: 100 UC3M-LP day validation plates darkened to the four test exposures. Plate accuracy (%):
 
-**分块大小**（`configs/lowlight_sensitivity.yaml`）
-
-| 方法 | 分块 | UC3M 白天 | 自采夜间 | 合成 暗两档 (0.1, 0.03) | 合成 四档平均 |
+| Method | Setting | UC3M-LP day | Own night | Synthetic, dark (0.1, 0.03) | Synthetic, all four |
 |---|---|---|---|---|---|
-| 不处理 | — | 82.4 | 77.3 | 60.0 | 70.5 |
-| CLAHE | 4×4 | 83.0 | 79.4 | **70.5** | **77.2** |
-| CLAHE | **8×8（锁定）** | **83.9** | 79.4 | 67.5 | 74.8 |
-| CLAHE | 16×16 | 78.9 | 79.4 | 65.5 | 73.0 |
-| 方法 1 | 4×4 | **81.5** | 78.4 | 79.0 | **81.0** |
-| 方法 1 | **8×8（锁定）** | 80.9 | 79.4 | **79.5** | 80.0 |
-| 方法 1 | 16×16 | 80.4 | **80.4** | 76.5 | 79.5 |
+| No processing | — | 82.4 | 77.3 | 60.0 | 70.5 |
+| CLAHE | tiles 4×4 | 83.0 | 79.4 | **70.5** | **77.2** |
+| CLAHE | **tiles 8×8 (locked)** | **83.9** | 79.4 | 67.5 | 74.8 |
+| CLAHE | tiles 16×16 | 78.9 | 79.4 | 65.5 | 73.0 |
+| Method 1 | tiles 4×4 | **81.5** | 78.4 | 79.0 | **81.0** |
+| Method 1 | **tiles 8×8 (locked)** | 80.9 | 79.4 | **79.5** | 80.0 |
+| Method 1 | tiles 16×16 | 80.4 | **80.4** | 76.5 | 79.5 |
+| Zero-DCE++, pretrained | 32 rows | **80.6** | 79.4 | 76.5 | 80.2 |
+| Zero-DCE++, pretrained | **64 rows (locked)** | 78.0 | 80.4 | **77.0** | **80.8** |
+| Zero-DCE++, pretrained | 128 rows | 77.4 | 80.4 | 74.5 | 77.2 |
+| Zero-DCE++, pretrained | 256 rows | 72.7 | **81.4** | 69.0 | 70.5 |
+| Method 2 | 32 rows | **79.2** | 80.4 | **75.0** | **78.8** |
+| Method 2 | **64 rows (locked)** | 76.8 | 79.4 | 74.0 | 77.5 |
+| Method 2 | 128 rows | 72.1 | 80.4 | 68.5 | 69.2 |
+| Method 2 | 256 rows | 68.0 | **82.5** | 54.5 | 58.8 |
 
-**Zero-DCE++ 估计曲线用的行数**（全分辨率在大的 UC3M 裁剪图上内存不够）
+Method 2 target exposure E (1 epoch, no UC3M-LP night; scored with the training script's validation set: 97 own night frames + 80 synthetic plates × 3 exposures):
 
-| 方法 | 行数 | UC3M 白天 | 自采夜间 | 合成 暗两档 | 合成 四档平均 |
-|---|---|---|---|---|---|
-| 预训练 | 32 | **80.6** | 79.4 | 76.5 | 80.2 |
-| 预训练 | **64（锁定）** | 78.0 | 80.4 | **77.0** | **80.8** |
-| 预训练 | 128 | 77.4 | 80.4 | 74.5 | 77.2 |
-| 预训练 | 256 | 72.7 | **81.4** | 69.0 | 70.5 |
-| 方法 2 | 32 | **79.2** | 80.4 | **75.0** | **78.8** |
-| 方法 2 | **64（锁定）** | 76.8 | 79.4 | 74.0 | 77.5 |
-| 方法 2 | 128 | 72.1 | 80.4 | 68.5 | 69.2 |
-| 方法 2 | 256 | 68.0 | **82.5** | 54.5 | 58.8 |
-
-**方法 2 的目标曝光 E**（`train_zero_dce.py --exposure E`，1 轮，不用 UC3M 夜间；用训练脚本自带的 val：自采夜间 val 97 张 + 80 块合成 val × 3 档曝光，和当初选轮数的标准一样）
-
-| E | 自采夜间 val | 合成 val | 平均 |
+| E | Own night | Synthetic | Mean |
 |---|---|---|---|
-| 不微调（官方权重） | 78.4 | 74.6 | 76.5 |
+| Official weights (no fine-tuning) | 78.4 | 74.6 | 76.5 |
 | 0.4 | 76.3 | 72.5 | 74.4 |
 | 0.5 | 78.4 | 73.8 | 76.1 |
-| **0.6（锁定，官方值）** | **78.4** | **75.0** | **76.7** |
+| **0.6 (locked, official value)** | **78.4** | **75.0** | **76.7** |
 | 0.7 | 74.2 | 71.7 | 72.9 |
 
-E = 0.6 重新训练得到的权重和 `weights/zero_dce_zeroref.pth` 只差 2×10⁻⁶（不同机器的浮点误差），训练可以复现。
+Retraining with E = 0.6 reproduces `weights/zero_dce_zeroref.pth` to within 2×10⁻⁶ (floating-point differences between machines).
 
-结论：
-- **锁定值都在 val 最优附近**：目标曝光 0.6 就是最优；方法 1 的分块 8 在暗图上最好；CLAHE 换成 4×4 在合成暗图上 +3 个百分点，但 UC3M 白天 −0.9。
-- **方法 2 改用 32 行会好 1–2.4 个百分点**，但仍然不超过预训练权重和方法 1，第 1 节的结论 5 不变。
-- **估计曲线的分辨率越高越差**（合成暗图上方法 2 从 74.0 掉到 54.5）：曲线跟着噪声和局部纹理走，把噪声一起提亮。自采夜间帧上相反，但差别在 3 张以内。
+- The locked values are at or near the validation optimum: E = 0.6 is best, and 8×8 tiles are best for method 1 on dark images. 4×4 tiles would give CLAHE +3 points on dark synthetic images but −0.9 on UC3M-LP day.
+- Method 2 with 32 rows would gain 1–2.4 points but still not beat the pretrained weights or method 1.
+- Estimating the curve at higher resolution is worse on dark images (method 2: 74.0 → 54.5), because the curve follows noise and local texture.
 
-## 5. 和 proposal 的对照
+## Differences from the proposal
 
-| proposal 写的 | 最终做的 | 差异和原因 |
+| Proposal | Done | Reason |
 |---|---|---|
-| CLAHE：分块 4/8/16，clip 1–4 | clip 在 train 上搜索（1.5），分块 8 锁定；4 / 16 在 val 上补测 | 分块比较晚于 test，只报告（第 4 节） |
-| 噪声感知 CLAHE：小波 MAD 估 σ̂，NLM 强度随 σ̂，clip 随 σ̂ 减小，很暗时 gamma | 都做了；另外先拟合 Poisson-Gaussian 噪声，在 GAT 方差稳定域里去噪 | 低光噪声随亮度变化，一个 σ̂ 不够；c0、k 在 train 上选，val 留给选择 |
-| Zero-DCE++：在 UC3M train 夜间 + 自采适配集上微调；目标曝光、缩放在 val 上调 | 在自采 train 夜间 + 合成变暗的 UC3M 白天 train 上微调；轮数在 val 上选；目标曝光、缩放在 val 上补测 | 不用 UC3M 夜间训练，343 块全部能当 test（原来只有 56 块） |
-| 对比 6 种方法 | 做了 | — |
-| 消融：去噪在增强前还是后 | 做了 | 先去噪更好（合成 0.03：71 vs 68） |
-| 指标：整牌准确率、CER、McNemar、bootstrap CI、CER 的 Wilcoxon | 都做了，Holm 校正 | — |
-| 和去模糊、透视串联，6 种顺序在 val 上比 | 分两步：去模糊和增强的先后（Kyna，val 定为先去模糊）；校正放在哪（`configs/three.yaml`） | 结果写进组合实验文档 |
-| （proposal 没有） | v2 置信度选择、auto、OCR 损失 | 扩展，单独标出 |
+| CLAHE tiles 4/8/16, clip 1–4 | Clip searched on train (1.5), tiles locked at 8; 4 and 16 checked on validation afterwards | Tile comparison came after the test run, reported only |
+| Noise-aware CLAHE: σ̂ from wavelet MAD, NLM and clip set by σ̂, gamma when very dark | All done; noise additionally fitted as Poisson–Gaussian and removed in the variance-stabilized domain | Low-light noise depends on brightness, one σ̂ is not enough |
+| Zero-DCE++ fine-tuned on UC3M-LP night train + own data; exposure and scale tuned on val | Fine-tuned on our night frames + darkened UC3M-LP day plates; epochs chosen on val; exposure and scale checked on val afterwards | Keeps all 343 UC3M-LP night plates for testing |
+| Compare six methods; denoise-before/after ablation | Done | Denoising first is better (71 vs 68 at exposure 0.03) |
+| Metrics: accuracy, CER, McNemar, bootstrap CI, Wilcoxon on CER | Done, with Holm correction | — |
+| Not in the proposal | v2 selection, auto, OCR loss | Reported as extensions |
 
-## 6. 局限
+## Limitations
 
-1. **自采夜间 test 小**：92 张（46 辆车），方法之间常常只差 1–4 张，v2 的提升不显著。
-2. **合成低光只模拟了曝光和 Poisson-Gaussian 噪声**：没有车灯眩光、压缩、颜色噪声。合成上的排序和真实夜间不完全一样（方法 1 在合成最暗档最好，在 UC3M 夜间和 CLAHE 差不多）。
-3. **v2 计算量约为单一方法的 6 倍**，离"挑到读对的候选"的上界还差约 8 个百分点。
-4. **结论绑定一个 OCR**（fast-plate-ocr `cct-s-v2-global-model`）；换 OCR，各方法的收益可能不同。
-5. **Zero-DCE++ 只是亮度曲线**：不去噪；微调用的真实夜间图只有 270 张。
+1. Our night test set is small (92 frames, 46 vehicles); methods often differ by 1–4 frames, and v2's gain is not significant.
+2. Synthetic low light models exposure and Poisson–Gaussian noise only (no headlight glare, compression or color noise). Rankings differ between synthetic and real night data.
+3. v2 costs about six single methods and is about 8 points below the oracle selection.
+4. Results are tied to one recognizer (fast-plate-ocr `cct-s-v2-global-model`).
+5. Zero-DCE++ is a tone curve only; fine-tuning used 270 real night frames.
 
-## 7. 复现
+## Reproduce
 
 ```
-# 方法 2 与扩展的权重（Drive weights/ 里有现成的）
+# Method 2 and extension weights (also on the shared Drive under weights/)
 python scripts/train_zero_dce.py --variant zeroref --epochs 1 --no-uc3m-night --run-dir runs/zdce_zeroref
 python scripts/train_zero_dce.py --variant ocr --lambda-ocr 1 --epochs 4 --no-uc3m-night --run-dir runs/zdce_ocr
-# 传统方法参数（train）：命令见 configs/tune_lowlight.yaml 开头，然后 scripts/pick_lowlight_params.py
-# test：命令见 configs/final_lowlight.yaml 开头，配置换成 configs/lowlight_v2.yaml（run-dir 分别为
-#   results/v2_test_real、results/v2_uc3m_night_trainval、results/v2_test_synth），然后
-python scripts/report_lowlight.py results/v2_test_real results/v2_uc3m_night_trainval results/v2_test_synth --ref noise_aware_clahe --out results/final_lowlight_report
-# val 敏感性：命令见 configs/lowlight_sensitivity.yaml 开头；目标曝光：
-python scripts/train_zero_dce.py --variant zeroref --epochs 1 --no-uc3m-night --exposure 0.5 --run-dir runs/zdce_E0.5   # 0.4 / 0.5 / 0.6 / 0.7
+# Classical parameters (train): commands in the header of configs/tune_lowlight.yaml, then scripts/pick_lowlight_params.py
+# Test: commands in the header of configs/final_lowlight.yaml with configs/lowlight_v2.yaml
+#   (run dirs results/v2_test_real, results/v2_uc3m_night_trainval, results/v2_test_synth), then
+python scripts/report_lowlight.py results/v2_test_real results/v2_uc3m_night_trainval results/v2_test_synth \
+    --ref noise_aware_clahe --out results/final_lowlight_report
+# Validation sensitivity: commands in the header of configs/lowlight_sensitivity.yaml; target exposure:
+python scripts/train_zero_dce.py --variant zeroref --epochs 1 --no-uc3m-night --exposure 0.5 --run-dir runs/zdce_E0.5
 ```

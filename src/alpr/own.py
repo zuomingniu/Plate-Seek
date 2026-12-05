@@ -1,4 +1,4 @@
-"""Our own photos: file-name convention and EXIF handling (see README, section "自采数据").
+"""Our own photos: file-name convention and EXIF handling (see docs/data_collection.md).
 
 File name:  <W><NNN>_<code>[k].jpg|png  e.g. A012_c.jpg, A012_l2.jpg, K030_bp1.jpg
     W     who took it: A = Alex, K = Kyna, L = Yuxin Xie

@@ -1,6 +1,5 @@
 """Automatic first-pass labels (corners + plate text) for our own photos, to be CHECKED
-by a person with  python scripts/annotate-kyna.py --folder ... --review <auto.csv>  before use
-(scripts/annotate.py has no review mode).
+by a person with  python scripts/annotate.py --folder ... --review <auto.csv>  before use
 
     python scripts/prelabel.py --folder data/own/raw/K
 

@@ -3,7 +3,7 @@
 # Zero-DCE++ curve-estimation height (work_height 32/64/128/256; full resolution runs out of
 # memory on the large UC3M-LP crops). VALIDATION ONLY: the locked configuration and its test
 # results are NOT changed; this only shows how far the locked values (tile 8, work_height 64)
-# are from the best value on val. Results: docs/lowlight_results.md, Sec. 5.
+# are from the best value on val. Results: docs/lowlight_results.md, "Validation sensitivity".
 # Other settings as common.yaml (same OCR, seed, crop margin as the locked runs).
 # Real val: UC3M-LP day val (341) + own night val (97); UC3M-LP night is excluded because every
 # night plate is test data. Synthetic val: 100 UC3M-LP day val plates darkened as in the test sweep.

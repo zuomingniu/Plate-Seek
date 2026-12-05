@@ -1,10 +1,10 @@
-# Perspective distortion — preliminary experiment
+# Perspective distortion
 
-Contributor: Yuxin (Lexie) Xie · Branch: `feat/lexie-perspective`
+Owner: Yuxin (Lexie) Xie.
 
-This is a standalone experimental snapshot of the perspective-distortion contribution to ECE 253 Plate-Seek. It documents the local annotation, classical rectification, learned corner-regression and frozen-OCR evaluation workflow. It does not replace the team's shared pipeline; integration and the proposal's affine comparison remain future work.
+Standalone scripts for corner annotation, classical rectification, learned corner regression and frozen-OCR evaluation (`scripts/perspective/`). Results on UC3M-LP: [native views](uc3m_results.md) and [synthetic yaw sweep and angle gating](uc3m_angle_gating.md). The shared pipeline has the perspective degradation and annotated-corner rectification (`src/alpr/degrade.py`, `src/alpr/methods/geometry.py`).
 
-## Current results
+## Own photographs
 
 The self-collected study contains 73 images from 16 vehicle identities; all 73 manual four-corner annotations passed the automated checks. The relative severity groups contain 25 low, 24 medium and 24 high samples. These groups are dataset-relative rather than calibrated viewing angles.
 
@@ -20,7 +20,7 @@ All OCR errors occurred on one unusual personalized-plate identity. Outside that
 
 These are exploratory results, not evidence of significant improvement or a finished detector-to-OCR model. The full 73-image learned comparison includes training and validation identities; the held-out subgroup is the cleaner generalization check. OCR confidence is a secondary diagnostic, not accuracy. Precise geometric correction can still hurt OCR, potentially due to sampling, cropping and distribution mismatch.
 
-See the [work log](perspective_work_log_2026-11-18.md) for experiment history, failure analysis and limitations, and [aggregate metrics](ocr_real_three_way_summary.csv) for the same-size experiment. The [earlier collection design](collection_design_notes.md) is historical planning documentation, not current completion status.
+Aggregate metrics for the same-size experiment: [ocr_real_three_way_summary.csv](ocr_real_three_way_summary.csv). The [collection design](collection_design_notes.md) records the original plan.
 
 ## Local data and privacy
 
