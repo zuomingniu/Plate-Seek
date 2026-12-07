@@ -42,7 +42,7 @@ Removing one module from the full chain (points; uncorrected McNemar p, secondar
 
 ## Findings
 
-1. **The full chain is best or tied in every condition** and significant in each. In the hardest condition (60°, 0.03) it raises accuracy from 32% to 51% (23 gained, 4 lost).
+1. **The full chain is significantly better than no processing in every condition** and has the best mean. It is the best configuration in three conditions; at 30°, 0.1 the chain without rectification is 3 points higher (72 vs 69). In the hardest condition (60°, 0.03) it raises accuracy from 32% to 51% (23 gained, 4 lost).
 2. **Each module matters where its artifact dominates.** Enhancement matters most in the dark (−17 to −20 points without it at 0.03); deblurring matters more at exposure 0.1 (−10); rectification matters only at 60° and 0.03 (−10).
 3. **Rectification alone is slightly worse than no processing** (37.0 vs 39.8). Resampling a blurred, noisy plate stretches the noise and blur of the far side, and the recognizer already tolerates moderate yaw.
 4. **The Wiener chain fails in the dark** (44.0% on average, 25% in the hardest condition): cepstral PSF estimation is unreliable under heavy noise. Wiener K was not retuned for dark inputs.
