@@ -11,7 +11,7 @@ plate crop (clean + synthetic degradation, or a real degraded photo) -> preproce
 | Artifact | Conventional method | Learned method | Results |
 |---|---|---|---|
 | Motion blur | Wiener deconvolution, two-scale cepstral PSF estimate + confidence gate | NAFNet fine-tuned on 3–60 px plate blur | [docs/motion_results.md](docs/motion_results.md) |
-| Perspective | Homography from four corners (contour-based corner detection in progress) | CNN corner regressor + homography | [docs/perspective/](docs/perspective/README.md) |
+| Perspective | Contour-based quadrilateral detector + homography (annotated corners as upper bound) | CNN corner regressor + homography | [docs/perspective/](docs/perspective/README.md) |
 | Low light | Noise-aware CLAHE (variance-stabilized denoising, then CLAHE) | Zero-DCE++ fine-tuned with zero-reference losses | [docs/lowlight_results.md](docs/lowlight_results.md) |
 | Low light + blur | Chains of the methods above | | [docs/mix_results.md](docs/mix_results.md) |
 | All three | Deblur → rectify → enhance | | [docs/combined_results.md](docs/combined_results.md) |
