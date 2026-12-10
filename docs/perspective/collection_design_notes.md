@@ -1,7 +1,8 @@
 # Perspective Distortion — ECE 253 ALPR Project
 
 **Contributor:** Yuxin (Lexie) Xie
-**Working branch:** `feat/lexie-perspective`
+
+This is the original collection and evaluation plan (November 2026). Final methods and results are in [README.md](README.md).
 
 This document describes my contribution to the Plate-Seek group project: collecting real license plate images with different viewing angles and evaluating geometric rectification before a fixed license plate recognizer.
 
@@ -17,14 +18,10 @@ The planned comparison uses the same images and the same frozen OCR model for th
 
 The initial experiment will use manually annotated plate corners to isolate the effect of geometric correction. It will be reported as an annotated-corner experiment, not as a fully automatic plate detection and rectification system.
 
-## Current Status
+## Status
 
-- Initial photographs have been collected and organized by vehicle.
-- Collection templates and a metadata structure have been prepared.
-- Four-corner annotations and compatibility with the shared repository are still in progress.
-- The affine and homography implementations, OCR comparisons, and preliminary results are not yet complete.
-
-This README is documentation only. The dataset is intended to be uploaded separately to GitHub. Its availability and upload location should be confirmed from the actual dataset files; this document does not imply that an upload has already been completed.
+- 73 photographs of 16 vehicles were collected and annotated with four corners.
+- Annotated-corner affine and homography rectification, the contour detector and the corner CNN are implemented; results are in [README.md](README.md), [contour_results.md](contour_results.md) and [own_gating.md](own_gating.md).
 
 ## Dataset Collection
 
@@ -143,14 +140,10 @@ All photographs of the same vehicle, including front and rear plates, repeated s
 
 Real frontal reference photographs are not automatically pixel-aligned ground truth for other views. PSNR and SSIM will therefore not be used as primary metrics for these real-image comparisons.
 
-## Limitations and Next Steps
+## Limitations
 
 Geometric rectification cannot recover character detail that was lost through severe foreshortening, insufficient resolution, blur, or saturation. Inaccurate corner annotations and interpolation can also reduce recognition performance.
 
-The immediate next steps are to complete corner annotations, adapt the existing data loader, implement both geometric methods, and run the three-way comparison with the same OCR model. Automatic corner estimation and combined-artifact experiments are later extensions.
-
 ## Dataset Sharing
 
-The contributor intends to share the dataset through GitHub separately from this documentation. Repository visibility and collaborator access determine who can retrieve those files. Anonymous vehicle IDs do not anonymize the visible plate characters or embedded image metadata.
-
-The existing team README currently directs real images and labels to the shared Drive rather than GitHub. A GitHub dataset upload would change that documented arrangement; the team documentation and agreed sharing scope should be reconciled before uploading. No photos, labels, or completed collection records are embedded in this README.
+The photographs and labels contain real plate numbers. They are kept on the team's shared drive and are not part of this repository. Anonymous vehicle IDs do not anonymize the visible plate characters.

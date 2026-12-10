@@ -79,7 +79,7 @@ python scripts/run_experiment.py --config configs/final_lowlight.yaml --split te
 
 Each run writes `results/<experiment>_<time>_<commit>/` with per-image results, accuracy with plate-bootstrap confidence intervals, CER, runtime, breakdowns by source and artifact, and paired tests against no processing (McNemar on accuracy, Wilcoxon on CER). Long runs can be split with `--run-dir <dir> --time-limit 600` and resumed with the same command. `scripts/summarize.py` merges runs.
 
-The exact commands behind every reported number are in the header of each `configs/final_*.yaml` and at the end of each results document.
+The exact commands behind every reported number are in the header of each `configs/final_*.yaml` (perspective: `configs/real_geometry.yaml`, `configs/geometry.yaml` and [docs/perspective/README.md](docs/perspective/README.md)) and at the end of each results document.
 
 | Configs | Purpose |
 |---|---|
@@ -87,10 +87,11 @@ The exact commands behind every reported number are in the header of each `confi
 | `final_lowlight.yaml`, `lowlight_v2.yaml` | Locked low-light comparison and confidence selection |
 | `final_mix.yaml`, `final_mix_real.yaml` | Locked low light + blur chains |
 | `final_three.yaml` | Locked three-artifact chain |
+| `real_geometry.yaml`, `geometry.yaml` | Locked perspective comparison in the shared pipeline (native views, synthetic yaw) |
 | `perspective/` | UC3M-LP perspective settings (used by `scripts/perspective/`) |
 | `*_compare.yaml`, `motion_long.yaml`, `mix*.yaml`, `three.yaml`, `lowlight_sensitivity.yaml` | Validation runs |
-| `tune_lowlight.yaml` | Parameter search on train |
-| `sanity.yaml`, `lowlight.yaml`, `motion.yaml`, `geometry.yaml`, `real_*.yaml` | Base experiments |
+| `tune_lowlight.yaml`, `tune_geometry.yaml` | Parameter search (low light on train, contour corners on validation) |
+| `sanity.yaml`, `lowlight.yaml`, `motion.yaml`, `real_lowlight.yaml`, `real_motion*.yaml` | Base experiments |
 
 Configs inherit from `common.yaml` through `extends:`.
 
@@ -130,6 +131,6 @@ notebooks/         NAFNet training and validation plots
 
 | Member | Work |
 |---|---|
-| Zuoming Niu | Low light; shared pipeline, evaluation and statistics; three-artifact experiment |
-| Hoi-Lam Hui | Motion blur; low light + blur experiment |
-| Yuxin Xie | Perspective |
+| Zuoming Niu | Low light; shared pipeline, recognizer, evaluation and statistics; three-artifact experiment; night video |
+| Hoi-Lam Hui | Motion blur; low light + blur experiment; daytime photographs |
+| Yuxin Xie | Perspective (contour and corner-CNN rectification); public-data preparation; oblique photographs |
