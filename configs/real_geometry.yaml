@@ -1,9 +1,18 @@
-# Yuxin Xie. Real oblique views: UC3M-LP (all plates have annotated corners) + own oblique shots. Template: fill in.
+# Yuxin Xie. Real oblique views (Proposal Sec. 5.3): UC3M-LP (all plates have annotated corners) + own oblique shots.
+# Branches: no rectification; conventional contour corners (automatic); annotated corners (upper bound).
+# All rectifying branches use the same homography and warp (geometry.finish), so differences come from the corners.
+# contour parameters: chosen on val by scripts/perspective/pick_contour_params.py (configs/tune_geometry.yaml).
+#   python scripts/run_experiment.py --config configs/real_geometry.yaml --run-dir results/real_geometry_val
+#   python scripts/run_experiment.py --config configs/real_geometry.yaml --split test --run-dir results/real_geometry_test   # ONCE
 extends: common.yaml
 experiment: geometry_real
 dataset:
   manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
-  artifacts: null
+  artifacts: [day, night, perspective]
+degradation: null
 methods:
   none: []
-  # my_method: [{name: geometry.my_method, params: {...}}]
+  contour: [{name: geometry.contour, params: {close: 5, min_support: 0.9}}]   # LOCKED-BY-PICK
+  contour_recall: [{name: geometry.contour, params: {close: 5, min_support: 0.5}}]   # fixed before test: high-recall setting (91% of val plates detected)
+  homography_oracle: {oracle: [corners], steps: [{name: geometry.homography_oracle}]}       # upper bound
+  affine_oracle: {oracle: [corners], steps: [{name: geometry.affine_oracle}]}               # upper bound, 6 DoF

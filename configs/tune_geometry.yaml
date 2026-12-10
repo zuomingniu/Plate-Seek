@@ -1,0 +1,27 @@
+# Yuxin Xie, 12/9. Parameter search for geometry.contour (Proposal Sec. 5.3), VALIDATION split only.
+# Two runs (real oblique views; synthetic yaw on UC3M-LP day plates), then one pick:
+#   python scripts/run_experiment.py --config configs/tune_geometry.yaml --run-dir results/tune_contour_real
+#   python scripts/run_experiment.py --config configs/tune_geometry.yaml --run-dir results/tune_contour_synth --limit 150 \
+#       --set "dataset.manifest=[manifests/uc3m_crops.csv]" "dataset.artifacts=[day]" \
+#       "degradation=[{name: perspective, params: {yaw: [30, 60], pitch: 0, distance: 10}}]"
+#   python scripts/perspective/pick_contour_params.py results/tune_contour_real results/tune_contour_synth --write
+# The pick (mean exact accuracy over both runs, then mean CER, then failure rate) is written into the
+# `contour:` line of configs/real_geometry.yaml and configs/geometry.yaml; test is run only after that.
+extends: common.yaml
+experiment: tune_contour
+dataset:
+  manifest: [manifests/uc3m_crops.csv, manifests/own_crops.csv]
+  artifacts: [day, night, perspective]   # UC3M-LP real views + own oblique shots
+  split: val
+degradation: null
+methods:
+  none: []
+  contour_k5_s40: [{name: geometry.contour, params: {close: 5, min_support: 0.4}}]
+  contour_k5_s50: [{name: geometry.contour, params: {close: 5, min_support: 0.5}}]
+  contour_k5_s60: [{name: geometry.contour, params: {close: 5, min_support: 0.6}}]
+  contour_k5_s70: [{name: geometry.contour, params: {close: 5, min_support: 0.7}}]
+  contour_k5_s80: [{name: geometry.contour, params: {close: 5, min_support: 0.8}}]
+  contour_k5_s90: [{name: geometry.contour, params: {close: 5, min_support: 0.9}}]
+  contour_k9_s40: [{name: geometry.contour, params: {close: 9, min_support: 0.4}}]
+  contour_k9_s50: [{name: geometry.contour, params: {close: 9, min_support: 0.5}}]
+  contour_k9_s60: [{name: geometry.contour, params: {close: 9, min_support: 0.6}}]

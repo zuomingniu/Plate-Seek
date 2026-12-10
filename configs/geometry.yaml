@@ -1,10 +1,14 @@
-# Yuxin Xie. Synthetic viewpoint experiment (Proposal Sec. 5.3). Template: fill in.
+# Yuxin Xie. Synthetic viewpoint experiment (Proposal Sec. 5.3): UC3M-LP day plates seen at a controlled yaw.
+# Same branches and locked contour parameters as configs/real_geometry.yaml.
+#   python scripts/run_experiment.py --config configs/geometry.yaml --limit 150 --run-dir results/geometry_synth_val
+#   python scripts/run_experiment.py --config configs/geometry.yaml --split test --limit 200 --run-dir results/geometry_synth_test   # ONCE
 extends: common.yaml
 experiment: geometry_synthetic
-
-degradation: null            # TODO(Yuxin Xie): e.g. [{name: perspective, params: {...}}] after adding it to alpr/degrade.py
-
+degradation:
+  - {name: perspective, params: {yaw: [0, 30, 45, 60], pitch: 0, distance: 10}}
 methods:
-  none: []                   # baseline, keep it: every method is compared with it
-  # my_method: [{name: geometry.my_method, params: {...}}]
-  # upper bound with annotated corners:  my_oracle: {oracle: [corners], steps: [{name: geometry.my_method}]}
+  none: []
+  contour: [{name: geometry.contour, params: {close: 5, min_support: 0.9}}]   # LOCKED-BY-PICK
+  contour_recall: [{name: geometry.contour, params: {close: 5, min_support: 0.5}}]   # fixed before test: high-recall setting (91% of val plates detected)
+  homography_oracle: {oracle: [corners], steps: [{name: geometry.homography_oracle}]}       # upper bound
+  affine_oracle: {oracle: [corners], steps: [{name: geometry.affine_oracle}]}               # upper bound, 6 DoF
