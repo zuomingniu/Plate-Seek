@@ -9,8 +9,8 @@ Perspective work is a set of standalone scripts in `scripts/perspective/`. All o
 | Type | Method | Code |
 |---|---|---|
 | Conventional | Contour-based quadrilateral detector, then homography (Proposal Sec. 5.3) | `geometry.contour` in `src/alpr/methods/geometry.py` (shared pipeline) |
-| Upper bound | Homography from the four annotated corners | `geometry.homography_oracle`; standalone `scripts/perspective/rectify_plates.py`, `rectify_plates_v2.py` |
-| Upper bound | Affine from three annotated corners (TL, TR, BL) | `geometry.affine_oracle` |
+| Oracle | Homography from the four annotated corners | `geometry.homography_oracle`; standalone `scripts/perspective/rectify_plates.py`, `rectify_plates_v2.py` |
+| Oracle | Affine from three annotated corners (TL, TR, BL) | `geometry.affine_oracle` |
 | Learned | CNN corner regressor, then homography from the predicted corners | `scripts/perspective/train_corner_regressor.py` (network), `train_public_corners.py` (UC3M-LP fine-tuning), `own_gate_experiment.py` (own-data fine-tuning) |
 | Decision | Angle gate: rectify only when the yaw proxy from predicted corners exceeds a threshold | `scripts/perspective/yaw_gate.py`, `native_gate.py` |
 | Decision | Confidence selection: keep the rectified reading only if its OCR confidence beats the baseline by a validation-chosen margin | `scripts/perspective/select_and_attribute.py` |

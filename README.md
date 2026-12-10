@@ -11,7 +11,7 @@ plate crop (clean + synthetic degradation, or a real degraded photo) -> preproce
 | Artifact | Conventional method | Learned method | Results |
 |---|---|---|---|
 | Motion blur | Wiener deconvolution, two-scale cepstral PSF estimate + confidence gate | NAFNet fine-tuned on 3–60 px plate blur | [docs/motion_results.md](docs/motion_results.md) |
-| Perspective | Contour-based quadrilateral detector + homography (annotated corners as upper bound) | CNN corner regressor + homography | [docs/perspective/](docs/perspective/README.md) |
+| Perspective | Contour-based quadrilateral detector + homography (annotated corners as oracle reference) | CNN corner regressor + homography | [docs/perspective/](docs/perspective/README.md) |
 | Low light | Noise-aware CLAHE (variance-stabilized denoising, then CLAHE) | Zero-DCE++ fine-tuned with zero-reference losses | [docs/lowlight_results.md](docs/lowlight_results.md) |
 | Low light + blur | Chains of the methods above | | [docs/mix_results.md](docs/mix_results.md) |
 | All three | Deblur → rectify → enhance | | [docs/combined_results.md](docs/combined_results.md) |
@@ -29,6 +29,8 @@ Test split, run once after all settings were locked. Plate accuracy (%), all vis
 | Low light, exposure 0.03 | UC3M-LP, 100 plates | 49 | 77 (confidence selection) |
 | Low light + 40 px blur, exposure 0.03 | UC3M-LP, 424 plates | 11.1 | 40.1 (NAFNet → noise-aware CLAHE) |
 | All three, mean of 4 conditions | UC3M-LP, 100 plates | 39.8 | 59.5 (deblur → rectify → enhance, annotated corners) |
+
+Conventional rectification with contour corners lowers accuracy on native UC3M-LP views (78.5 → 75.2); see [docs/perspective/contour_results.md](docs/perspective/contour_results.md).
 
 ## Setup
 
@@ -61,7 +63,7 @@ Datasets are not tracked; everything goes under `data/` (or `ALPR_DATA_ROOT`).
 | Dataset | Role | How to get it |
 |---|---|---|
 | [UC3M-LP](https://doi.org/10.21950/OS5W4Z) | Main dataset: Spanish plates with four corners; 2,498 standard single-row plates (train 1,620 / val 398 / test 480), 343 at night. Two characters per plate are masked and skipped in scoring | Download the zip in a browser (4.5 GB), put it in `data/`, run `python scripts/setup.py uc3m` |
-| [OpenALPR benchmark](https://github.com/openalpr/benchmarks) | Secondary low-light check (444 plates) | `python scripts/setup.py openalpr` |
+| [OpenALPR benchmark](https://github.com/openalpr/benchmarks) | Optional extension, not used in the reported results (444 plates) | `python scripts/setup.py openalpr` |
 | Our photos | Real blurred, oblique and night plates | Not released (real plate numbers); see [docs/data_collection.md](docs/data_collection.md) |
 
 `python scripts/setup.py check` shows what is ready. Experiments read only the manifests in `data/manifests/` (`image_id, path, plate_text, plate_id, split, source, artifact, severity, corners`; corners clockwise from top-left).
@@ -96,7 +98,7 @@ Configs inherit from `common.yaml` through `extends:`.
 
 - The recognizer is frozen: fast-plate-ocr `cct-s-v2-global-model` on CPU, the same for every method.
 - Parameters are tuned on train, model epochs and orders on validation; each configuration is committed before its single test run.
-- Methods never see the plate text. Ground-truth PSFs or corners are passed only through `oracle:` and reported as upper bounds.
+- Methods never see the plate text. Ground-truth PSFs or corners are passed only through `oracle:` and reported separately from the automatic methods.
 - Main comparisons use the exact McNemar test against no processing with Holm correction over the comparisons declared in the config header.
 
 ## Adding a method

@@ -1,6 +1,6 @@
 # Conventional corners: contour detector in the shared pipeline
 
-Proposal Sec. 5.3: no rectification, a conventional contour-based quadrilateral detector (`geometry.contour`), and annotated corners as an upper bound (homography and affine). Every rectifying branch uses the same warp (`geometry.finish`, margin .25, standard plate aspect), so differences come from the corners. Frozen OCR `cct-s-v2-global-model`. UC3M-LP only: the own-photo manifest (`own_crops.csv`) was not prepared in the team layout for this run.
+Proposal Sec. 5.3: no rectification, a conventional contour-based quadrilateral detector (`geometry.contour`), and annotated corners as an oracle reference (homography and affine). Every rectifying branch uses the same warp (`geometry.finish`, margin .25, standard plate aspect), so differences come from the corners. Frozen OCR `cct-s-v2-global-model`. UC3M-LP only: the own-photo manifest (`own_crops.csv`) was not prepared in the team layout for this run.
 
 ## Tuning (validation only)
 
@@ -23,14 +23,14 @@ Accuracy rises monotonically as the detector becomes stricter, i.e. as fewer pla
 | No rectification | 377 | 78.5% | .049 | – | – | | |
 | Contour (locked, support 0.9) | 361 | 75.2% | .067 | .110 | 86% | 5 / 21 | .002 |
 | Contour, high recall (support 0.5) | 357 | 74.4% | .086 | .069 | 13% | 35 / 55 | .045 |
-| Annotated corners, homography (upper bound) | 371 | 77.3% | .050 | 0 | 0 | 34 / 40 | .56 |
-| Annotated corners, affine (upper bound) | 375 | 78.1% | .047 | 0 | 0 | 39 / 41 | .91 |
+| Annotated corners, homography (oracle) | 371 | 77.3% | .050 | 0 | 0 | 34 / 40 | .56 |
+| Annotated corners, affine (oracle) | 375 | 78.1% | .047 | 0 | 0 | 39 / 41 | .91 |
 
 By lighting: day (424) 79.0% none, 76.4% contour, 74.8% high recall, 78.1% homography, 79.5% affine; night (56) 75.0%, 66.1%, 71.4%, 71.4%, 67.9%. Corner error = mean corner distance / plate diagonal, over the plates where a quadrilateral was found. McNemar p: exact, unadjusted.
 
 ## Test: synthetic yaw (200 UC3M-LP day test plates per angle, run once)
 
-| Yaw | None | Contour (locked) | Contour, high recall | Homography (upper bound) | Affine (upper bound) |
+| Yaw | None | Contour (locked) | Contour, high recall | Homography (oracle) | Affine (oracle) |
 |---|---:|---:|---:|---:|---:|
 | 0° | 78.0% | 75.0% (fail 87%) | 69.5% (fail 11%) | 75.5% | 79.0% |
 | 30° | 79.5% | 77.5% (fail 84%) | 67.5% (fail 10%) | 77.0% | 77.0% |
